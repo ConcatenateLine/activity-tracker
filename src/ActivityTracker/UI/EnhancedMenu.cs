@@ -311,7 +311,8 @@ namespace ActivityTracker.UI
                 Image = icon,
                 Size = new Size(20, 20),
                 Location = new Point(10, 8),
-                SizeMode = PictureBoxSizeMode.Zoom
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Cursor = Cursors.Hand
             };
 
             var label = new Label
@@ -322,7 +323,9 @@ namespace ActivityTracker.UI
                 Font = new Font("Segoe UI", 9),
                 ForeColor = UiStyle.TextPrimary,
                 TextAlign = ContentAlignment.MiddleLeft,
-                UseMnemonic = true // enables Alt+Key shortcuts
+                UseMnemonic = true, // enables Alt+Key shortcuts
+                Cursor = Cursors.Hand,
+                BackColor = Color.Transparent
             };
 
             // Unified click handling
@@ -330,9 +333,17 @@ namespace ActivityTracker.UI
             label.Click += (s, e) => onClick();
             pictureBox.Click += (s, e) => onClick();
 
-            // Hover effect
+            // Hover effect on panel
             panel.MouseEnter += (s, e) => panel.BackColor = UiStyle.HoverBackground;
             panel.MouseLeave += (s, e) => panel.BackColor = baseColor;
+
+            // Hover effect on label (for when hovering over text)
+            label.MouseEnter += (s, e) => panel.BackColor = UiStyle.HoverBackground;
+            label.MouseLeave += (s, e) => panel.BackColor = baseColor;
+
+            // Hover effect on pictureBox (for when hovering over icon)
+            pictureBox.MouseEnter += (s, e) => panel.BackColor = UiStyle.HoverBackground;
+            pictureBox.MouseLeave += (s, e) => panel.BackColor = baseColor;
 
             panel.Controls.Add(pictureBox);
             panel.Controls.Add(label);

@@ -45,6 +45,7 @@ namespace ActivityTracker.UI
         private bool _isClosing = false;
         private int _targetTop;
         private int _startTop;
+        private bool _isHovering = false;
 
         public ResumeNotification(string title, IReadOnlyList<ActivityItem> work,
             IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
@@ -60,6 +61,23 @@ namespace ActivityTracker.UI
             BuildContent(title, work, notes, copies);
 
             this.Resize += (s, e) => UiStyle.ApplyRoundedRegion(this);
+
+            // Add hover detection to pause auto-close
+            this.MouseEnter += (s, e) =>
+            {
+                _isHovering = true;
+                _holdTimer?.Stop();
+            };
+
+            this.MouseLeave += (s, e) =>
+            {
+                _isHovering = false;
+                // Restart the hold timer when mouse leaves
+                if (!_isClosing)
+                {
+                    StartHoldTimer();
+                }
+            };
 
             this.FormClosed += (s, e) =>
             {
@@ -215,21 +233,69 @@ namespace ActivityTracker.UI
                 rightColumnHeight += 18;
 
                 int copyY = y + 18;
-                foreach (var copy in copies.Take(3))
+                foreach (var copy in copies.Take(5))
                 {
+                    var copyPanel = new Panel
+                    {
+                        Location = new Point(paddingX + leftColumnWidth + columnGap, copyY),
+                        Size = new Size(rightColumnWidth, 40), // Increased height for better click area
+                        BackColor = Color.FromArgb(40, 40, 40), // Slightly darker than background
+                        Cursor = Cursors.Hand,
+                        Margin = new Padding(0, 2, 0, 2) // Increased spacing
+                    };
+
                     var copyLabel = new Label
                     {
                         Text = Truncate(copy.Text, MaxCopyChars),
                         Font = new Font("Segoe UI", 8.5f),
                         ForeColor = UiStyle.TextPrimary,
-                        Location = new Point(paddingX + leftColumnWidth + columnGap, copyY),
-                        Size = new Size(rightColumnWidth, 32),
+                        Location = new Point(4, 6), // Better padding within panel
+                        Size = new Size(rightColumnWidth - 8, 28), // 2 rows of text with padding
                         TextAlign = ContentAlignment.MiddleLeft,
-                        AutoEllipsis = true
+                        AutoEllipsis = true,
+                        Cursor = Cursors.Hand,
+                        BackColor = Color.Transparent
                     };
-                    this.Controls.Add(copyLabel);
-                    copyY += 32;
-                    rightColumnHeight += 32;
+
+                    copyPanel.Controls.Add(copyLabel);
+                    
+                    // Handle both panel and label events
+                    copyPanel.Click += (s, e) => CopyToClipboard(copy.Text);
+                    copyLabel.Click += (s, e) => CopyToClipboard(copy.Text);
+
+                    // Panel hover effects
+                    copyPanel.MouseEnter += (s, e) =>
+                    {
+                        copyPanel.BackColor = UiStyle.HoverBackground;
+                        copyLabel.ForeColor = Color.White;
+                        copyPanel.BorderStyle = BorderStyle.FixedSingle;
+                    };
+
+                    copyPanel.MouseLeave += (s, e) =>
+                    {
+                        copyPanel.BackColor = Color.FromArgb(40, 40, 40);
+                        copyLabel.ForeColor = UiStyle.TextPrimary;
+                        copyPanel.BorderStyle = BorderStyle.None;
+                    };
+
+                    // Label hover effects (to handle when hovering over text)
+                    copyLabel.MouseEnter += (s, e) =>
+                    {
+                        copyPanel.BackColor = UiStyle.HoverBackground;
+                        copyLabel.ForeColor = Color.White;
+                        copyPanel.BorderStyle = BorderStyle.FixedSingle;
+                    };
+
+                    copyLabel.MouseLeave += (s, e) =>
+                    {
+                        copyPanel.BackColor = Color.FromArgb(40, 40, 40);
+                        copyLabel.ForeColor = UiStyle.TextPrimary;
+                        copyPanel.BorderStyle = BorderStyle.None;
+                    };
+
+                    this.Controls.Add(copyPanel);
+                    copyY += 42; // 40 + 2 for spacing
+                    rightColumnHeight += 42;
                 }
             }
 
@@ -257,6 +323,24 @@ namespace ActivityTracker.UI
         {
             if (string.IsNullOrEmpty(text) || text.Length <= maxChars) return text;
             return text.Substring(0, maxChars - 1) + "…";
+        }
+
+        private void CopyToClipboard(string text)
+        {
+            try
+            {
+                Clipboard.SetText(text);
+                
+                // Visual feedback - temporarily change the cursor
+                this.Cursor = Cursors.Default;
+                
+                // Optional: Show a brief tooltip or change color to indicate success
+                // For now, the clipboard operation is silent but successful
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to copy to clipboard: {ex.Message}");
+            }
         }
 
         /// <summary>
@@ -297,10 +381,19 @@ namespace ActivityTracker.UI
 
         private void StartHoldTimer()
         {
+            _holdTimer?.Stop();
+            _holdTimer?.Dispose();
+            
             _holdTimer = new Timer { Interval = HoldDurationMs };
             _holdTimer.Tick += (s, e) =>
             {
                 if (this.IsDisposed) { _holdTimer?.Stop(); return; }
+
+                // Don't auto-close if user is hovering
+                if (_isHovering)
+                {
+                    return;
+                }
 
                 _holdTimer?.Stop();
                 CloseWithSlideUp();

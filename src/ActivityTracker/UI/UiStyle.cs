@@ -15,7 +15,7 @@ namespace ActivityTracker.UI
     /// </summary>
     internal static class UiStyle
     {
-        public static readonly Color Background = Color.FromArgb(32, 32, 32);
+        public static readonly Color Background = Color.FromArgb(0,0,0);
         public static readonly Color BackgroundAlt = Color.FromArgb(24, 24, 24);
         public static readonly Color HoverBackground = Color.FromArgb(45, 45, 48);
         public static readonly Color Accent = Color.FromArgb(0, 153, 255);
