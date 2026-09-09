@@ -13,8 +13,8 @@ namespace ActivityTracker.Tracking
         private readonly NotifyIcon _trayIcon;
         private Timer? _timer;
         private bool _wasIdle = false;
-        private const int PollIntervalMs = 500; // Check every 500ms
-        private readonly double IdleThresholdMinutes = 0.5; // Consider idle after 0.5 minute
+        private const int PollIntervalMs = 200;
+        private const double IdleThresholdMinutes = 0.2;
 
         public IdleDetector(SQLiteDatabase database, NotifyIcon trayIcon)
         {
@@ -67,15 +67,23 @@ namespace ActivityTracker.Tracking
         {
             try
             {
-                var recentCommands = _database.GetRecentCommands(3)
-                    .Select(c => c.Command)
+                var recentWork = _database.GetRecentAppActivity(3)
+                    .Select(a => new ActivityTracker.UI.ResumeNotification.ActivityItem(
+                        $"{a.AppName} - {Migration.UnprotectTitle(a.TitleEncrypted)}",
+                        a.Timestamp, ActivityTracker.UI.ResumeNotification.ActivityKind.Work))
                     .ToList();
 
-                var recentNotes = _database.GetRecentNotes(3)
-                    .Select(n => n.Text)
+                var recentNotes = _database.GetRecentNotes(5)
+                    .Select(n => new ActivityTracker.UI.ResumeNotification.ActivityItem(
+                        n.Text, n.Timestamp, ActivityTracker.UI.ResumeNotification.ActivityKind.Note))
                     .ToList();
 
-                var toast = new ActivityTracker.UI.ResumeNotification("Welcome back!", recentCommands, recentNotes);
+                var recentCopies = _database.GetRecentCopyActions(3)
+                    .Select(c => new ActivityTracker.UI.ResumeNotification.ActivityItem(
+                        c.Text, c.Timestamp, ActivityTracker.UI.ResumeNotification.ActivityKind.Copy))
+                    .ToList();
+
+                var toast = new ActivityTracker.UI.ResumeNotification("Welcome back!", recentWork, recentNotes, recentCopies);
                 toast.ShowSlide();
             }
             catch (Exception ex)

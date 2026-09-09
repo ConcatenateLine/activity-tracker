@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
+using System.Linq;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
@@ -10,17 +10,35 @@ namespace ActivityTracker.UI
     /// <summary>
     /// A borderless, rounded, dark "toast" that slides down from the top of
     /// the screen, holds for a few seconds, then slides back up and closes.
-    /// Styled after the Windows virtual-desktop-switch notification.
-    /// Shows the last few commands and notes as two labeled groups.
+    /// Shows last activity section with recent work, followed by two columns:
+    /// latest notes (left) and last clipboard copies truncated to 300 chars (right).
     /// </summary>
     public class ResumeNotification : Form
     {
+        public enum ActivityKind { Work, Command, Note, Copy }
+
+        public readonly struct ActivityItem
+        {
+            public string Text { get; }
+            public DateTime Timestamp { get; }
+            public ActivityKind Kind { get; }
+
+            public ActivityItem(string text, DateTime timestamp, ActivityKind kind)
+            {
+                Text = text;
+                Timestamp = timestamp;
+                Kind = kind;
+            }
+        }
+
         private const int CardWidth = 420;
-        private const int CornerRadius = 14;
         private const int TopMargin = 24;      // final resting distance from top of screen
         private const int SlideStepPx = 10;
         private const int SlideIntervalMs = 12;
-        private const int HoldDurationMs = 7500;
+        private const int HoldDurationMs = 8500;
+        private const int MaxContentChars = 70; // window titles run longer than note text
+        private const int MaxCopyChars = 300; // truncate copy text to 300 characters
+        private const int MaxRows = 3;
 
         private Timer? _slideTimer;
         private Timer? _holdTimer;
@@ -28,19 +46,20 @@ namespace ActivityTracker.UI
         private int _targetTop;
         private int _startTop;
 
-        public ResumeNotification(string title, IReadOnlyList<string> commands, IReadOnlyList<string> notes)
+        public ResumeNotification(string title, IReadOnlyList<ActivityItem> work,
+            IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
         {
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.Manual;
             this.TopMost = true;
             this.ShowInTaskbar = false;
-            this.BackColor = Color.FromArgb(32, 32, 32);
+            this.BackColor = UiStyle.Background;
             this.DoubleBuffered = true;
             this.Width = CardWidth;
 
-            BuildContent(title, commands, notes);
+            BuildContent(title, work, notes, copies);
 
-            this.Resize += (s, e) => ApplyRoundedRegion();
+            this.Resize += (s, e) => UiStyle.ApplyRoundedRegion(this);
 
             this.FormClosed += (s, e) =>
             {
@@ -56,137 +75,188 @@ namespace ActivityTracker.UI
             };
         }
 
-        private void BuildContent(string title, IReadOnlyList<string> commands, IReadOnlyList<string> notes)
+        private void BuildContent(string title, IReadOnlyList<ActivityItem> work,
+            IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
         {
-            const int paddingX = 20;
-            const int paddingTop = 16;
-            const int lineHeight = 24;
-            const int headerHeight = 22;
-            const int groupGap = 8;
+            const int paddingX = 18;
+            const int paddingTop = 12;
+            const int headerRowHeight = 30;
+            const int columnGap = 10;
+
+            int y = paddingTop;
+
+            // --- Card header: small icon + title + manual close ---
+            var headerIcon = new PictureBox
+            {
+                Image = IconGenerator.CreateActivityIcon(),
+                Size = new Size(18, 18),
+                Location = new Point(paddingX, y + 4),
+                SizeMode = PictureBoxSizeMode.Zoom
+            };
 
             var titleLabel = new Label
             {
                 Text = title,
-                Font = new Font("Segoe UI", 11, FontStyle.Bold),
+                Font = new Font("Segoe UI", 10, FontStyle.Bold),
                 ForeColor = Color.White,
                 AutoSize = false,
-                Location = new Point(paddingX, paddingTop),
-                Size = new Size(CardWidth - paddingX * 2, 24),
+                Location = new Point(paddingX + 26, y),
+                Size = new Size(CardWidth - paddingX * 2 - 26 - 32, headerRowHeight),
                 TextAlign = ContentAlignment.MiddleLeft
             };
+
+            var closeGlyph = UiStyle.CreateCloseGlyph(() => CloseWithSlideUp());
+            closeGlyph.Location = new Point(CardWidth - 20 - closeGlyph.Width, y - 4);
+
+            this.Controls.Add(headerIcon);
             this.Controls.Add(titleLabel);
+            this.Controls.Add(closeGlyph);
 
-            int y = paddingTop + 32;
+            y += headerRowHeight + 6;
 
-            y = AddGroup(y, "COMMANDS", commands, paddingX, headerHeight, lineHeight, groupGap, s => $"CMD: {s}");
-            y = AddGroup(y, "NOTES", notes, paddingX, headerHeight, lineHeight, groupGap, s => s);
+            // Divider under the header
+            y = AddDivider(y, paddingX);
+            y += 8;
 
-            if (commands.Count == 0 && notes.Count == 0)
+            // --- Last activity section ---
+            if (work.Count > 0)
             {
-                var emptyLabel = new Label
+                var activityLabel = new Label
                 {
-                    Text = "No recent activity to show.",
-                    Font = new Font("Segoe UI", 9),
-                    ForeColor = Color.FromArgb(180, 180, 180),
+                    Text = "Last activity:",
+                    Font = new Font("Segoe UI", 8, FontStyle.Bold),
+                    ForeColor = UiStyle.TextSecondary,
                     Location = new Point(paddingX, y),
-                    Size = new Size(CardWidth - paddingX * 2, lineHeight),
+                    Size = new Size(CardWidth - paddingX * 2, 16),
                     TextAlign = ContentAlignment.MiddleLeft
                 };
-                this.Controls.Add(emptyLabel);
-                y += lineHeight;
+                this.Controls.Add(activityLabel);
+                y += 18;
+
+                // Show work items in format: "recent work on Devin - TrayApp - Devin - ResumeNotification.cs"
+                foreach (var workItem in work.Take(3))
+                {
+                    var workLabel = new Label
+                    {
+                        Text = $"recent work on {workItem.Text}",
+                        Font = new Font("Segoe UI", 9),
+                        ForeColor = UiStyle.TextPrimary,
+                        Location = new Point(paddingX, y),
+                        Size = new Size(CardWidth - paddingX * 2, 18),
+                        TextAlign = ContentAlignment.MiddleLeft,
+                        AutoEllipsis = true
+                    };
+                    this.Controls.Add(workLabel);
+                    y += 18;
+                }
+                y += 6;
             }
 
-            this.Height = y + 16;
+            // Divider before columns
+            y = AddDivider(y, paddingX);
+            y += 8;
+
+            // --- Two columns: Notes (left) and Copies (right) ---
+            int contentWidth = CardWidth - paddingX * 2;
+            int leftColumnWidth = (contentWidth - columnGap) / 2;
+            int rightColumnWidth = contentWidth - leftColumnWidth - columnGap;
+
+            // Calculate max height needed for both columns
+            int leftColumnHeight = 0;
+            int rightColumnHeight = 0;
+
+            // Left column: Notes
+            if (notes.Count > 0)
+            {
+                var notesHeader = new Label
+                {
+                    Text = "Latest notes:",
+                    Font = new Font("Segoe UI", 8, FontStyle.Bold),
+                    ForeColor = UiStyle.TextSecondary,
+                    Location = new Point(paddingX, y),
+                    Size = new Size(leftColumnWidth, 16),
+                    TextAlign = ContentAlignment.MiddleLeft
+                };
+                this.Controls.Add(notesHeader);
+                leftColumnHeight += 18;
+
+                int noteY = y + 18;
+                foreach (var note in notes.Take(5))
+                {
+                    var noteLabel = new Label
+                    {
+                        Text = $"• {Truncate(note.Text, 50)}",
+                        Font = new Font("Segoe UI", 8.5f),
+                        ForeColor = UiStyle.TextPrimary,
+                        Location = new Point(paddingX, noteY),
+                        Size = new Size(leftColumnWidth, 16),
+                        TextAlign = ContentAlignment.MiddleLeft,
+                        AutoEllipsis = true
+                    };
+                    this.Controls.Add(noteLabel);
+                    noteY += 16;
+                    leftColumnHeight += 16;
+                }
+            }
+
+            // Right column: Copies
+            if (copies.Count > 0)
+            {
+                var copiesHeader = new Label
+                {
+                    Text = "Last copies:",
+                    Font = new Font("Segoe UI", 8, FontStyle.Bold),
+                    ForeColor = UiStyle.TextSecondary,
+                    Location = new Point(paddingX + leftColumnWidth + columnGap, y),
+                    Size = new Size(rightColumnWidth, 16),
+                    TextAlign = ContentAlignment.MiddleLeft
+                };
+                this.Controls.Add(copiesHeader);
+                rightColumnHeight += 18;
+
+                int copyY = y + 18;
+                foreach (var copy in copies.Take(3))
+                {
+                    var copyLabel = new Label
+                    {
+                        Text = Truncate(copy.Text, MaxCopyChars),
+                        Font = new Font("Segoe UI", 8.5f),
+                        ForeColor = UiStyle.TextPrimary,
+                        Location = new Point(paddingX + leftColumnWidth + columnGap, copyY),
+                        Size = new Size(rightColumnWidth, 32),
+                        TextAlign = ContentAlignment.MiddleLeft,
+                        AutoEllipsis = true
+                    };
+                    this.Controls.Add(copyLabel);
+                    copyY += 32;
+                    rightColumnHeight += 32;
+                }
+            }
+
+            // Add height of the taller column
+            y += Math.Max(leftColumnHeight, rightColumnHeight);
+
+            this.Height = y + 14;
         }
 
-        /// <summary>
-        /// Adds a section header + its items (each prefixed with a chevron
-        /// marker) if the group has any items. Returns the new y-offset.
-        /// </summary>
-        private int AddGroup(int y, string headerText, IReadOnlyList<string> items, int paddingX,
-            int headerHeight, int lineHeight, int groupGap, Func<string, string> formatLine)
+
+
+        private int AddDivider(int y, int paddingX)
         {
-            if (items.Count == 0) return y;
-
-            var header = new Label
+            var divider = new Panel
             {
-                Text = headerText,
-                Font = new Font("Segoe UI", 8, FontStyle.Bold),
-                ForeColor = Color.FromArgb(150, 150, 150),
                 Location = new Point(paddingX, y),
-                Size = new Size(CardWidth - paddingX * 2, headerHeight),
-                TextAlign = ContentAlignment.MiddleLeft
+                Size = new Size(CardWidth - paddingX * 2, 1),
+                BackColor = UiStyle.Divider
             };
-            this.Controls.Add(header);
-            y += headerHeight;
-
-            foreach (var item in items)
-            {
-                var arrow = new Label
-                {
-                    Text = "▸",
-                    Font = new Font("Segoe UI", 10, FontStyle.Bold),
-                    ForeColor = Color.FromArgb(0, 153, 255),
-                    Location = new Point(paddingX, y),
-                    Size = new Size(18, lineHeight),
-                    TextAlign = ContentAlignment.MiddleLeft
-                };
-
-                var text = new Label
-                {
-                    Text = Truncate(formatLine(item), 48),
-                    Font = new Font("Segoe UI", 9),
-                    ForeColor = Color.FromArgb(230, 230, 230),
-                    Location = new Point(paddingX + 20, y),
-                    Size = new Size(CardWidth - paddingX * 2 - 20, lineHeight),
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    AutoEllipsis = true
-                };
-
-                this.Controls.Add(arrow);
-                this.Controls.Add(text);
-                y += lineHeight;
-            }
-
-            y += groupGap;
-            return y;
+            this.Controls.Add(divider);
+            return y + 1;
         }
 
         private static string Truncate(string text, int maxChars)
         {
             if (string.IsNullOrEmpty(text) || text.Length <= maxChars) return text;
             return text.Substring(0, maxChars - 1) + "…";
-        }
-
-        private void ApplyRoundedRegion()
-        {
-            var oldRegion = this.Region;
-
-            var bounds = new Rectangle(0, 0, this.Width, this.Height);
-            this.Region = new Region(RoundedRectPath(bounds, CornerRadius));
-
-            oldRegion?.Dispose();
-        }
-
-        private static GraphicsPath RoundedRectPath(Rectangle bounds, int radius)
-        {
-            int diameter = radius * 2;
-            var path = new GraphicsPath();
-
-            var arc = new Rectangle(bounds.Location, new Size(diameter, diameter));
-            path.AddArc(arc, 180, 90);
-
-            arc.X = bounds.Right - diameter;
-            path.AddArc(arc, 270, 90);
-
-            arc.Y = bounds.Bottom - diameter;
-            path.AddArc(arc, 0, 90);
-
-            arc.X = bounds.Left;
-            path.AddArc(arc, 90, 90);
-
-            path.CloseFigure();
-            return path;
         }
 
         /// <summary>
@@ -203,7 +273,8 @@ namespace ActivityTracker.UI
             _startTop = workArea.Top - this.Height; // fully off-screen above
 
             this.Top = _startTop;
-            ApplyRoundedRegion();
+            UiStyle.ApplyRoundedRegion(this);
+            UiStyle.ApplyDropShadow(this);
 
             base.Show();
 
@@ -239,7 +310,8 @@ namespace ActivityTracker.UI
 
         /// <summary>
         /// Slides the toast back up off-screen, then closes it. Safe to call
-        /// even mid-slide-down or mid-hold (e.g. user dismisses it early).
+        /// even mid-slide-down or mid-hold (e.g. the user dismisses it early
+        /// via the close glyph).
         /// </summary>
         public void CloseWithSlideUp(Action? onClosed = null)
         {

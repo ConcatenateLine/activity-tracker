@@ -2,7 +2,6 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using ActivityTracker.Database;
-using ActivityTracker.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 namespace ActivityTracker.UI
@@ -33,26 +32,21 @@ namespace ActivityTracker.UI
             this.ShowInTaskbar = false;
             this.TopMost = true;
             this.StartPosition = FormStartPosition.Manual;
-            this.BackColor = Color.White;
+            this.BackColor = UiStyle.Background;
             this.Width = 300;
 
             // Shadow effect
             this.Shown += (s, e) =>
             {
-                var margins = new Win32Interop.MARGINS
-                {
-                    cxLeftWidth = -1,
-                    cxRightWidth = -1,
-                    cyTopHeight = -1,
-                    cyBottomHeight = -1
-                };
-                Win32Interop.DwmExtendFrameIntoClientArea(this.Handle, ref margins);
+                UiStyle.ApplyDropShadow(this);
+                UiStyle.ApplyRoundedRegion(this);
             };
+            this.Resize += (s, e) => UiStyle.ApplyRoundedRegion(this);
 
             // Border
             this.Paint += (s, e) =>
             {
-                using var pen = new Pen(Color.FromArgb(208, 208, 208), 1);
+                using var pen = new Pen(UiStyle.Border, 1);
                 e.Graphics.DrawRectangle(pen, 0, 0, this.Width - 1, this.Height - 1);
             };
 
@@ -64,7 +58,7 @@ namespace ActivityTracker.UI
                 WrapContents = false,
                 AutoScroll = true,
                 Padding = new Padding(0),
-                BackColor = Color.White
+                BackColor = UiStyle.Background
             };
             this.Controls.Add(flowPanel);
 
@@ -104,17 +98,17 @@ namespace ActivityTracker.UI
             flowPanel.Controls.Add(CreateMenuItem(
                 IconGenerator.CreateActivityIcon(),
                 "&Show Last Activity", // Alt+S
-                () => CloseWithAnimation(() => new ResumeWindow(_database).ShowDialog())
+                () => { CloseWithAnimation(() => new ResumeWindow(_database).ShowDialog()); }
             ));
 
             flowPanel.Controls.Add(CreateMenuItem(
                 IconGenerator.CreateAddIcon(),
                 "&Add Note...", // Alt+A
-                () => CloseWithAnimation(() =>
+                () => { CloseWithAnimation(() =>
                 {
                     var dlg = new NoteDialog(_database);
                     if (dlg.ShowDialog() == DialogResult.OK) { }
-                })
+                }); }
             ));
 
             flowPanel.Controls.Add(CreateSeparator());
@@ -122,17 +116,34 @@ namespace ActivityTracker.UI
             flowPanel.Controls.Add(CreateMenuItem(
                 IconGenerator.CreateFolderIcon(),
                 "&Open Log Folder", // Alt+O
-                () => CloseWithAnimation(() => System.Diagnostics.Process.Start("explorer.exe", _appDataPath))
+                () => { CloseWithAnimation(() => System.Diagnostics.Process.Start("explorer.exe", _appDataPath)); }
             ));
 
             flowPanel.Controls.Add(CreateMenuItem(
                 IconGenerator.CreateExitIcon(),
                 "E&xit", // Alt+X
-                () => CloseWithAnimation(() => Application.Exit())
+                () => { CloseWithAnimation(() => Application.Exit()); }
             ));
 
-
             this.Height = flowPanel.PreferredSize.Height + 15;
+
+            // Guaranteed cleanup no matter how/why the form closes
+            this.FormClosed += (s, e) =>
+            {
+                _closeTimer?.Stop();
+                _closeTimer?.Dispose();
+                _closeTimer = null;
+
+                _outsideTimer?.Stop();
+                _outsideTimer?.Dispose();
+                _outsideTimer = null;
+
+                _fadeTimer?.Stop();
+                _fadeTimer?.Dispose();
+                _fadeTimer = null;
+
+                this.Region?.Dispose();
+            };
 
             this.ResumeLayout(false);
         }
@@ -163,50 +174,41 @@ namespace ActivityTracker.UI
                 this.Location = new Point(screen.Left, this.Location.Y);
             }
 
+            // Show with fade-in animation
             this.Opacity = 0;
             this.Show();
             FadeIn();
 
+            // Auto-close timeout (30 seconds)
             _closeTimer = new Timer { Interval = 30000 };
             _closeTimer.Tick += (s, e) => CloseWithAnimation();
             _closeTimer.Start();
 
+            // Reset timer on mouse move
             this.MouseMove += (s, e) =>
             {
                 _closeTimer?.Stop();
                 _closeTimer?.Start();
             };
 
+            // Click outside detection
             _outsideTimer = new Timer { Interval = 100 };
             _outsideTimer.Tick += (s, e) =>
             {
-                if (this.IsDisposed || !this.IsHandleCreated) return; // safety net
+                if (this.IsDisposed || !this.IsHandleCreated) return;
 
                 var mousePos = Cursor.Position;
                 var formRect = this.RectangleToScreen(this.ClientRectangle);
 
-                if (!formRect.Contains(mousePos) && Control.MouseButtons != MouseButtons.None)
+                if (!formRect.Contains(mousePos))
                 {
-                    CloseWithAnimation();
+                    if (Control.MouseButtons != MouseButtons.None)
+                    {
+                        CloseWithAnimation();
+                    }
                 }
             };
             _outsideTimer.Start();
-
-            // Guaranteed cleanup regardless of how/why the form closes
-            this.FormClosed += (s, e) =>
-            {
-                _closeTimer?.Stop();
-                _closeTimer?.Dispose();
-                _closeTimer = null;
-
-                _outsideTimer?.Stop();
-                _outsideTimer?.Dispose();
-                _outsideTimer = null;
-
-                _fadeTimer?.Stop();
-                _fadeTimer?.Dispose();
-                _fadeTimer = null;
-            };
         }
 
         private void FadeIn()
@@ -230,9 +232,18 @@ namespace ActivityTracker.UI
             _fadeTimer.Start();
         }
 
+        /// <summary>
+        /// Fades the menu out, then closes it. If <paramref name="onClosed"/>
+        /// is provided, it runs only after the form has actually closed -
+        /// same completion-callback pattern used by HotkeyOverlay.
+        /// </summary>
         private void CloseWithAnimation(Action? onClosed = null)
         {
-            if (_isClosing) return;
+            if (_isClosing)
+            {
+                onClosed?.Invoke();
+                return;
+            }
             _isClosing = true;
 
             _closeTimer?.Stop();
@@ -252,7 +263,7 @@ namespace ActivityTracker.UI
                 else
                 {
                     _fadeTimer?.Stop();
-                    this.Close();       // triggers FormClosed cleanup you already added
+                    this.Close();        // triggers FormClosed cleanup above
                     onClosed?.Invoke();  // now safe: menu is fully gone
                 }
             };
@@ -265,7 +276,7 @@ namespace ActivityTracker.UI
             {
                 Height = 28,
                 Width = 280,
-                BackColor = Color.FromArgb(245, 245, 245)
+                BackColor = UiStyle.BackgroundAlt
             };
 
             var label = new Label
@@ -274,7 +285,7 @@ namespace ActivityTracker.UI
                 Location = new Point(10, 5),
                 Size = new Size(260, 18),
                 Font = new Font("Segoe UI", 8, FontStyle.Bold),
-                ForeColor = Color.FromArgb(102, 102, 102),
+                ForeColor = UiStyle.TextSecondary,
                 TextAlign = ContentAlignment.MiddleLeft
             };
             panel.Controls.Add(label);
@@ -284,11 +295,13 @@ namespace ActivityTracker.UI
 
         private Panel CreateMenuItem(Bitmap icon, string text, Action onClick, bool highlighted = false)
         {
+            var baseColor = highlighted ? UiStyle.BackgroundAlt : UiStyle.Background;
+
             var panel = new Panel
             {
                 Height = 36,
                 Width = 280,
-                BackColor = highlighted ? Color.FromArgb(230, 245, 255) : Color.White,
+                BackColor = baseColor,
                 Cursor = Cursors.Hand,
                 Margin = new Padding(0)
             };
@@ -307,7 +320,7 @@ namespace ActivityTracker.UI
                 Location = new Point(40, 8),
                 Size = new Size(230, 20),
                 Font = new Font("Segoe UI", 9),
-                ForeColor = Color.FromArgb(51, 51, 51),
+                ForeColor = UiStyle.TextPrimary,
                 TextAlign = ContentAlignment.MiddleLeft,
                 UseMnemonic = true // enables Alt+Key shortcuts
             };
@@ -318,8 +331,8 @@ namespace ActivityTracker.UI
             pictureBox.Click += (s, e) => onClick();
 
             // Hover effect
-            panel.MouseEnter += (s, e) => panel.BackColor = Color.FromArgb(229, 243, 255);
-            panel.MouseLeave += (s, e) => panel.BackColor = highlighted ? Color.FromArgb(230, 245, 255) : Color.White;
+            panel.MouseEnter += (s, e) => panel.BackColor = UiStyle.HoverBackground;
+            panel.MouseLeave += (s, e) => panel.BackColor = baseColor;
 
             panel.Controls.Add(pictureBox);
             panel.Controls.Add(label);
@@ -333,7 +346,7 @@ namespace ActivityTracker.UI
             {
                 Height = 1,
                 Width = 280,
-                BackColor = Color.FromArgb(208, 208, 208)
+                BackColor = UiStyle.Divider
             };
             return panel;
         }

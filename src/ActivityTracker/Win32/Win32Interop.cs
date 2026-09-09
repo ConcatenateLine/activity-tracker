@@ -24,6 +24,13 @@ namespace ActivityTracker.Win32
         [DllImport("user32.dll")]
         private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
 
         [StructLayout(LayoutKind.Sequential)]
         public struct POINT
@@ -63,7 +70,5 @@ namespace ActivityTracker.Win32
             uint idleTicks = (uint)Environment.TickCount - info.dwTime;
             return TimeSpan.FromMilliseconds(idleTicks);
         }
-
-
     }
 }

@@ -13,6 +13,7 @@ namespace ActivityTracker
         private NotifyIcon _trayIcon;
         private SQLiteDatabase _database;
         private WindowTracker _windowTracker;
+        private ClipboardTracker _clipboardTracker;
         private IdleDetector _idleDetector;
         private HotkeyWindow _hotkeyWindow;
         private HotkeyOverlay? _overlay;
@@ -37,6 +38,7 @@ namespace ActivityTracker
             RunMigration();
             SetupTrayIcon();
             SetupWindowTracking();
+            SetupClipboardTracking();
             SetupIdleDetection();
             RegisterHotkeys();
         }
@@ -94,6 +96,18 @@ namespace ActivityTracker
             _windowTracker.Start();
         }
 
+        private void SetupClipboardTracking()
+        {
+            try
+            {
+                _clipboardTracker = new ClipboardTracker(_database);
+            }
+            catch (Exception ex)
+            {
+                throw;
+            }
+        }
+
         private void SetupIdleDetection()
         {
             _idleDetector = new IdleDetector(_database, _trayIcon);
@@ -130,6 +144,7 @@ namespace ActivityTracker
 
             _trayIcon?.Dispose();
             _windowTracker?.Stop();
+            _clipboardTracker?.Dispose();
             _idleDetector?.Stop();
             base.ExitThreadCore();
         }

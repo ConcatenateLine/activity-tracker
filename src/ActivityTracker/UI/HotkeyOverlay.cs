@@ -35,7 +35,7 @@ namespace ActivityTracker.UI
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.Manual;
             this.TopMost = true;
-            this.BackColor = Color.FromArgb(18, 18, 18);
+            this.BackColor = UiStyle.Background;
             this.Opacity = 0; // start invisible
             this.Width = Diameter;
             this.Height = Diameter;
@@ -101,9 +101,9 @@ namespace ActivityTracker.UI
             float cy = this.Height / 2f;
             float outerRadius = Diameter / 2f - 1f;
 
-            using var dividerPen = new Pen(Color.FromArgb(60, 255, 255, 255), 1f);
-            using var sliceBrush = new SolidBrush(Color.FromArgb(28, 28, 28));
-            using var textBrush = new SolidBrush(Color.White);
+            using var dividerPen = new Pen(UiStyle.Border, 1f);
+            using var sliceBrush = new SolidBrush(UiStyle.BackgroundAlt);
+            using var textBrush = new SolidBrush(UiStyle.TextPrimary);
             using var shortFont = new Font("Segoe UI", 14, FontStyle.Bold);
             using var descFont = new Font("Segoe UI", 8, FontStyle.Regular);
             using var centerFormat = new StringFormat

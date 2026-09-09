@@ -45,12 +45,59 @@ namespace ActivityTracker.Database
                         TitleEncrypted TEXT NOT NULL
                     );
 
+                   CREATE TABLE CopyActions (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Timestamp DATETIME NOT NULL,
+                        Text TEXT NOT NULL,
+                        SourceApp TEXT NOT NULL
+                    );
+
                     CREATE INDEX idx_commands_timestamp ON Commands(Timestamp DESC);
                     CREATE INDEX idx_notes_timestamp ON Notes(Timestamp DESC);
                     CREATE INDEX idx_apps_timestamp ON AppActivity(Timestamp DESC);
+                    CREATE INDEX idx_copy_timestamp ON CopyActions(Timestamp DESC);
                 ";
                 command.ExecuteNonQuery();
             }
+            else
+            {
+                // Migration: Add CopyActions table if it doesn't exist (for existing databases)
+                EnsureCopyActionsTableExists();
+            }
+        }
+        
+        private void EnsureCopyActionsTableExists()
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            // Check if CopyActions table exists
+            using var checkCommand = connection.CreateCommand();
+            checkCommand.CommandText = @"
+                SELECT name FROM sqlite_master 
+                WHERE type='table' AND name='CopyActions'
+            ";
+            
+            var tableName = checkCommand.ExecuteScalar();
+            if (tableName != null)
+            {
+                // Table already exists
+                return;
+            }
+            
+            // Create the missing table
+            using var createCommand = connection.CreateCommand();
+            createCommand.CommandText = @"
+                CREATE TABLE CopyActions (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Timestamp DATETIME NOT NULL,
+                    Text TEXT NOT NULL,
+                    SourceApp TEXT NOT NULL
+                );
+                
+                CREATE INDEX idx_copy_timestamp ON CopyActions(Timestamp DESC);
+            ";
+            createCommand.ExecuteNonQuery();
         }
 
         public void AddCommand(DateTime timestamp, string directory, string command)
@@ -209,6 +256,51 @@ namespace ActivityTracker.Database
 
             return null;
         }
+
+        public void AddCopyAction(DateTime timestamp, string text, string sourceApp)
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO CopyActions (Timestamp, Text, SourceApp)
+                VALUES (@timestamp, @text, @sourceApp)
+            ";
+            command.Parameters.AddWithValue("@timestamp", timestamp.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@text", text);
+            command.Parameters.AddWithValue("@sourceApp", sourceApp);
+            command.ExecuteNonQuery();
+        }
+
+        public List<CopyEntry> GetRecentCopyActions(int count)
+        {
+            var copies = new List<CopyEntry>();
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT Timestamp, Text, SourceApp
+                FROM CopyActions
+                ORDER BY Timestamp DESC
+                LIMIT @count
+            ";
+            command.Parameters.AddWithValue("@count", count);
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                copies.Add(new CopyEntry
+                {
+                    Timestamp = DateTime.Parse(reader.GetString(0)),
+                    Text = reader.GetString(1),
+                    SourceApp = reader.GetString(2)
+                });
+            }
+
+            return copies;
+        }
     }
 
     public class CommandEntry
@@ -231,4 +323,12 @@ namespace ActivityTracker.Database
         public string AppName { get; set; } = string.Empty;
         public string TitleEncrypted { get; set; } = string.Empty;
     }
+
+    public class CopyEntry
+    {
+        public DateTime Timestamp { get; set; }
+        public string Text { get; set; } = string.Empty;
+        public string SourceApp { get; set; } = string.Empty;
+    }
 }
+

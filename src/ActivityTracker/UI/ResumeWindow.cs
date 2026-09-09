@@ -26,46 +26,76 @@ namespace ActivityTracker.UI
             this.Width = 700;
             this.Height = 550;
             this.StartPosition = FormStartPosition.CenterScreen;
-            this.FormBorderStyle = FormBorderStyle.FixedDialog;
-            this.MaximizeBox = false;
-            this.MinimizeBox = false;
-            this.BackColor = Color.FromArgb(245, 245, 245);
+            this.FormBorderStyle = FormBorderStyle.None;
+            this.TopMost = true;
+            this.ShowInTaskbar = false;
+            this.BackColor = UiStyle.Background;
 
-            // Header panel
+            // Header (draggable, since we have no OS title bar anymore)
             var headerPanel = new Panel
             {
-                Height = 50,
+                Height = 44,
                 Dock = DockStyle.Top,
-                BackColor = Color.FromArgb(0, 120, 212)
+                BackColor = UiStyle.BackgroundAlt
             };
 
             var headerLabel = new Label
             {
                 Text = "Activity Tracker",
-                Font = new Font("Segoe UI", 12, FontStyle.Bold),
+                Font = new Font("Segoe UI", 11, FontStyle.Bold),
                 ForeColor = Color.White,
-                Padding = new Padding(15, 15, 0, 0),
+                Padding = new Padding(15, 0, 0, 0),
+                TextAlign = ContentAlignment.MiddleLeft,
                 Dock = DockStyle.Fill
             };
             headerPanel.Controls.Add(headerLabel);
 
-            // Content text box
+            var closeGlyph = UiStyle.CreateCloseGlyph(() => this.Close());
+            closeGlyph.Dock = DockStyle.Right;
+            headerPanel.Controls.Add(closeGlyph);
+
+            UiStyle.MakeDraggable(this, headerPanel);
+            UiStyle.MakeDraggable(this, headerLabel);
+
+            // Content text box - monospace reads better for commands/paths/logs
             var box = new TextBox
             {
                 Multiline = true,
                 ScrollBars = ScrollBars.Vertical,
                 ReadOnly = true,
                 Dock = DockStyle.Fill,
-                Font = new Font("Segoe UI", 10),
-                BackColor = Color.White,
-                ForeColor = Color.FromArgb(51, 51, 51),
-                Padding = new Padding(15),
+                Font = new Font("Consolas", 9.5f),
+                BackColor = UiStyle.BackgroundAlt,
+                ForeColor = UiStyle.TextPrimary,
                 BorderStyle = BorderStyle.None
             };
 
-            this.Controls.Add(box);
+            // A slim content wrapper gives the textbox breathing room from
+            // the rounded edges instead of butting right up against them.
+            var contentPanel = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12, 10, 12, 12),
+                BackColor = UiStyle.Background
+            };
+            contentPanel.Controls.Add(box);
+
+            this.Controls.Add(contentPanel);
             this.Controls.Add(headerPanel);
-            this.Shown += (s, e) => this.Activate();
+
+            this.Resize += (s, e) => UiStyle.ApplyRoundedRegion(this);
+            this.Shown += (s, e) =>
+            {
+                UiStyle.ApplyRoundedRegion(this);
+                UiStyle.ApplyDropShadow(this);
+                this.Activate();
+            };
+
+            // ResumeWindow has no CancelButton (it's not really a
+            // confirm/cancel dialog), so Escape needs explicit wiring here.
+            UiStyle.CloseOnEscape(this);
+
+            this.FormClosed += (s, e) => this.Region?.Dispose();
 
             this.ResumeLayout(false);
         }
@@ -76,6 +106,7 @@ namespace ActivityTracker.UI
 
             var recentCommands = _database.GetRecentCommands(200);
             var recentApps = _database.GetRecentAppActivity(5);
+            var recentCopies = _database.GetRecentCopyActions(5);
 
             if (recentCommands.Count > 0)
             {
@@ -170,7 +201,19 @@ namespace ActivityTracker.UI
                 }
             }
 
-            var box = this.Controls[0] as TextBox;
+            if (recentCopies.Count > 0)
+            {
+                sb.AppendLine($"Last {recentCopies.Count} clipboard copies:");
+                foreach (var copy in recentCopies)
+                {
+                    sb.AppendLine($"  [{copy.Timestamp.ToString("HH:mm:ss")}] {copy.Text}");
+                }
+                sb.AppendLine();
+            }
+
+            // Content is now nested one level deeper (contentPanel -> box)
+            // compared to the old flat Controls[0] lookup.
+            var box = ((Panel)this.Controls[0]).Controls.OfType<TextBox>().FirstOrDefault();
             if (box != null)
             {
                 box.Text = sb.ToString();
