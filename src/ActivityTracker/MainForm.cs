@@ -108,15 +108,6 @@ namespace ActivityTracker
 
             _trayIcon.ContextMenuStrip = contextMenu;
 
-            // Left-click shows enhanced menu
-            _trayIcon.MouseClick += (s, e) =>
-            {
-                if (e.Button == MouseButtons.Left)
-                {
-                    ShowEnhancedMenu();
-                }
-            };
-
             // Double-click shows resume window
             _trayIcon.MouseDoubleClick += (s, e) => ShowResumeWindow();
 
@@ -133,13 +124,6 @@ namespace ActivityTracker
         {
             _idleDetector = new IdleDetector(_database, _trayIcon);
             _idleDetector.Start();
-        }
-
-        private void ShowEnhancedMenu()
-        {
-            var menu = new EnhancedMenu(_database, _appDataPath);
-            var mousePos = Cursor.Position;
-            menu.Show(mousePos);
         }
 
         private void ShowResumeWindow()

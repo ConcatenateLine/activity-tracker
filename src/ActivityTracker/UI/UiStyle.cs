@@ -9,17 +9,17 @@ namespace ActivityTracker.UI
     /// <summary>
     /// Shared visual language for the app's popup/overlay-style windows
     /// (dark rounded cards, accent blue, Segoe UI). Keeps NoteDialog,
-    /// ResumeWindow, EnhancedMenu, etc. visually consistent with
+    /// ResumeWindow, etc. visually consistent with
     /// HotkeyOverlay and ResumeNotification without duplicating constants
     /// in every file.
     /// </summary>
     internal static class UiStyle
     {
-        public static readonly Color Background = Color.FromArgb(0,0,0);
-        public static readonly Color BackgroundAlt = Color.FromArgb(24, 24, 24);
-        public static readonly Color HoverBackground = Color.FromArgb(45, 45, 48);
-        public static readonly Color Accent = Color.FromArgb(0, 153, 255);
-        public static readonly Color TextPrimary = Color.FromArgb(230, 230, 230);
+        public static readonly Color Background = Color.FromArgb(41, 42, 42);
+        public static readonly Color BackgroundAlt = Color.FromArgb(49, 50, 51);
+        public static readonly Color HoverBackground = Color.FromArgb(61, 62, 63);
+        public static readonly Color Accent = Color.FromArgb(72, 178, 233);
+        public static readonly Color TextPrimary = Color.FromArgb(247, 248, 248);
         public static readonly Color TextSecondary = Color.FromArgb(150, 150, 150);
         public static readonly Color Border = Color.FromArgb(60, 255, 255, 255);
 

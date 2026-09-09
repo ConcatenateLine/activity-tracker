@@ -87,7 +87,6 @@ namespace ActivityTracker.UI
             this.Shown += (s, e) =>
             {
                 UiStyle.ApplyRoundedRegion(this);
-                UiStyle.ApplyDropShadow(this);
                 this.Activate();
             };
 

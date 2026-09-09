@@ -32,10 +32,10 @@ namespace ActivityTracker.UI
         }
 
         private const int CardWidth = 420;
-        private const int TopMargin = 24;      // final resting distance from top of screen
+        private const int TopMargin = 14;      // final resting distance from top of screen
         private const int SlideStepPx = 10;
         private const int SlideIntervalMs = 12;
-        private const int HoldDurationMs = 8500;
+        private const int HoldDurationMs = 3500;
         private const int MaxContentChars = 70; // window titles run longer than note text
         private const int MaxCopyChars = 300; // truncate copy text to 300 characters
         private const int MaxRows = 3;
@@ -101,39 +101,17 @@ namespace ActivityTracker.UI
             const int headerRowHeight = 30;
             const int columnGap = 10;
 
-            int y = paddingTop;
-
-            // --- Card header: small icon + title + manual close ---
-            var headerIcon = new PictureBox
-            {
-                Image = IconGenerator.CreateActivityIcon(),
-                Size = new Size(18, 18),
-                Location = new Point(paddingX, y + 4),
-                SizeMode = PictureBoxSizeMode.Zoom
-            };
-
-            var titleLabel = new Label
-            {
-                Text = title,
-                Font = new Font("Segoe UI", 10, FontStyle.Bold),
-                ForeColor = Color.White,
-                AutoSize = false,
-                Location = new Point(paddingX + 26, y),
-                Size = new Size(CardWidth - paddingX * 2 - 26 - 32, headerRowHeight),
-                TextAlign = ContentAlignment.MiddleLeft
-            };
+            int y = paddingTop; 
 
             var closeGlyph = UiStyle.CreateCloseGlyph(() => CloseWithSlideUp());
             closeGlyph.Location = new Point(CardWidth - 20 - closeGlyph.Width, y - 4);
 
-            this.Controls.Add(headerIcon);
-            this.Controls.Add(titleLabel);
             this.Controls.Add(closeGlyph);
 
-            y += headerRowHeight + 6;
+            y += (headerRowHeight -2) / 2;
 
             // Divider under the header
-            y = AddDivider(y, paddingX);
+            y = AddDividerWithLimit(y, paddingX, paddingX + 24);
             y += 8;
 
             // --- Last activity section ---
@@ -238,7 +216,7 @@ namespace ActivityTracker.UI
                     var copyPanel = new Panel
                     {
                         Location = new Point(paddingX + leftColumnWidth + columnGap, copyY),
-                        Size = new Size(rightColumnWidth, 40), // Increased height for better click area
+                        Size = new Size(rightColumnWidth, 26), // Increased height for better click area
                         BackColor = Color.FromArgb(40, 40, 40), // Slightly darker than background
                         Cursor = Cursors.Hand,
                         Margin = new Padding(0, 2, 0, 2) // Increased spacing
@@ -249,8 +227,8 @@ namespace ActivityTracker.UI
                         Text = Truncate(copy.Text, MaxCopyChars),
                         Font = new Font("Segoe UI", 8.5f),
                         ForeColor = UiStyle.TextPrimary,
-                        Location = new Point(4, 6), // Better padding within panel
-                        Size = new Size(rightColumnWidth - 8, 28), // 2 rows of text with padding
+                        Location = new Point(4, 4), // Better padding within panel
+                        Size = new Size(rightColumnWidth - 8, 24), // 2 rows of text with padding
                         TextAlign = ContentAlignment.MiddleLeft,
                         AutoEllipsis = true,
                         Cursor = Cursors.Hand,
@@ -294,8 +272,8 @@ namespace ActivityTracker.UI
                     };
 
                     this.Controls.Add(copyPanel);
-                    copyY += 42; // 40 + 2 for spacing
-                    rightColumnHeight += 42;
+                    copyY += 28; // 24 + 4 for spacing
+                    rightColumnHeight += 28;
                 }
             }
 
@@ -313,6 +291,18 @@ namespace ActivityTracker.UI
             {
                 Location = new Point(paddingX, y),
                 Size = new Size(CardWidth - paddingX * 2, 1),
+                BackColor = UiStyle.Divider
+            };
+            this.Controls.Add(divider);
+            return y + 1;
+        }
+
+        private int AddDividerWithLimit(int y, int paddingX, int end)
+        {
+            var divider = new Panel
+            {
+                Location = new Point(paddingX, y),
+                Size = new Size(CardWidth - end * 2, 1),
                 BackColor = UiStyle.Divider
             };
             this.Controls.Add(divider);
@@ -358,7 +348,6 @@ namespace ActivityTracker.UI
 
             this.Top = _startTop;
             UiStyle.ApplyRoundedRegion(this);
-            UiStyle.ApplyDropShadow(this);
 
             base.Show();
 

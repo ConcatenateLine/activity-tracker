@@ -79,12 +79,6 @@ namespace ActivityTracker
 
             _trayIcon.ContextMenuStrip = contextMenu;
 
-            _trayIcon.MouseClick += (s, e) =>
-            {
-                if (e.Button == MouseButtons.Left)
-                    ShowEnhancedMenu();
-            };
-
             _trayIcon.MouseDoubleClick += (s, e) => ShowResumeWindow();
 
             _trayIcon.ShowBalloonTip(1500, "Activity Tracker", "Running in the background.", ToolTipIcon.Info);
@@ -112,13 +106,6 @@ namespace ActivityTracker
         {
             _idleDetector = new IdleDetector(_database, _trayIcon);
             _idleDetector.Start();
-        }
-
-        private void ShowEnhancedMenu()
-        {
-            var menu = new EnhancedMenu(_database, _appDataPath);
-            var mousePos = Cursor.Position;
-            menu.Show(mousePos);
         }
 
         private void ShowResumeWindow()
