@@ -1,4 +1,6 @@
 D:\Workspace\TrayApp\src\ActivityTracker\obj\Release\net6.0-windows\ActivityTracker.csproj.AssemblyReference.cache
+D:\Workspace\TrayApp\src\ActivityTracker\obj\Release\net6.0-windows\ActivityTracker.Properties.Resources.resources
+D:\Workspace\TrayApp\src\ActivityTracker\obj\Release\net6.0-windows\ActivityTracker.csproj.GenerateResource.cache
 D:\Workspace\TrayApp\src\ActivityTracker\obj\Release\net6.0-windows\ActivityTracker.GeneratedMSBuildEditorConfig.editorconfig
 D:\Workspace\TrayApp\src\ActivityTracker\obj\Release\net6.0-windows\ActivityTracker.AssemblyInfoInputs.cache
 D:\Workspace\TrayApp\src\ActivityTracker\obj\Release\net6.0-windows\ActivityTracker.AssemblyInfo.cs

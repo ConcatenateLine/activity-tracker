@@ -36,7 +36,7 @@ namespace ActivityTracker.UI
             this.BackColor = Color.White;
             this.Width = 300;
 
-            // Add shadow effect using DWM
+            // Shadow effect
             this.Shown += (s, e) =>
             {
                 var margins = new Win32Interop.MARGINS
@@ -49,157 +49,90 @@ namespace ActivityTracker.UI
                 Win32Interop.DwmExtendFrameIntoClientArea(this.Handle, ref margins);
             };
 
-            // Add border
+            // Border
             this.Paint += (s, e) =>
             {
-                var pen = new Pen(Color.FromArgb(208, 208, 208), 1);
+                using var pen = new Pen(Color.FromArgb(208, 208, 208), 1);
                 e.Graphics.DrawRectangle(pen, 0, 0, this.Width - 1, this.Height - 1);
-                pen.Dispose();
             };
 
-            // Main panel for content
-            var mainPanel = new Panel
+            // Flow panel for stacking items
+            var flowPanel = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                BackColor = Color.White,
-                Padding = new Padding(10)
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoScroll = true,
+                Padding = new Padding(0),
+                BackColor = Color.White
             };
-            this.Controls.Add(mainPanel);
+            this.Controls.Add(flowPanel);
 
-            int yPos = 0;
-
-            // Section 1: Recent Activity (Last 5 commands)
+            // Section 1: Recent Activity
             var recentCommands = _database.GetRecentCommands(5);
             if (recentCommands.Count > 0)
             {
-                var header = CreateSectionHeader("RECENT ACTIVITY");
-                header.Location = new Point(0, yPos);
-                mainPanel.Controls.Add(header);
-                yPos += header.Height;
-
+                flowPanel.Controls.Add(CreateSectionHeader("RECENT ACTIVITY"));
                 foreach (var cmd in recentCommands)
                 {
                     var icon = IconGenerator.CreateCmdIcon();
                     var timestamp = cmd.Timestamp.ToString("HH:mm:ss");
                     var text = cmd.Command.Length > 50 ? cmd.Command.Substring(0, 50) + "..." : cmd.Command;
                     var displayText = $"{timestamp} CMD: {text}";
-
-                    var item = CreateMenuItem(icon, displayText, false, false);
-                    item.Location = new Point(0, yPos);
-                    mainPanel.Controls.Add(item);
-                    yPos += item.Height;
+                    flowPanel.Controls.Add(CreateMenuItem(icon, displayText, () => { }, false));
                 }
-
-                var separator = CreateSeparator();
-                separator.Location = new Point(0, yPos);
-                mainPanel.Controls.Add(separator);
-                yPos += separator.Height + 5;
+                flowPanel.Controls.Add(CreateSeparator());
             }
 
-            // Section 2: Last 2 Notes (highlighted)
+            // Section 2: Recent Notes
             var recentNotes = _database.GetRecentNotes(2);
             if (recentNotes.Count > 0)
             {
-                var header = CreateSectionHeader("RECENT NOTES");
-                header.Location = new Point(0, yPos);
-                mainPanel.Controls.Add(header);
-                yPos += header.Height;
-
+                flowPanel.Controls.Add(CreateSectionHeader("RECENT NOTES"));
                 foreach (var note in recentNotes)
                 {
                     var icon = IconGenerator.CreateNoteIcon();
                     var timestamp = note.Timestamp.ToString("HH:mm:ss");
                     var text = note.Text.Length > 50 ? note.Text.Substring(0, 50) + "..." : note.Text;
                     var displayText = $"{timestamp} {text}";
-
-                    var item = CreateMenuItem(icon, displayText, true, true);
-                    item.Location = new Point(0, yPos);
-                    mainPanel.Controls.Add(item);
-                    yPos += item.Height;
+                    flowPanel.Controls.Add(CreateMenuItem(icon, displayText, () => { }, true));
                 }
-
-                var separator = CreateSeparator();
-                separator.Location = new Point(0, yPos);
-                mainPanel.Controls.Add(separator);
-                yPos += separator.Height + 5;
+                flowPanel.Controls.Add(CreateSeparator());
             }
 
-            // Section 3: Standard Actions
-            var itemResume = CreateMenuItem(IconGenerator.CreateActivityIcon(), "Show Last Activity", true, false);
-            itemResume.Location = new Point(0, yPos);
-            itemResume.Click += (s, e) =>
-            {
-                _outsideTimer?.Stop();
-                _closeTimer?.Stop();
-                this.Close();
-                new ResumeWindow(_database).ShowDialog();
-            };
-            mainPanel.Controls.Add(itemResume);
-            yPos += itemResume.Height;
+            // Section 3: Actions
+            flowPanel.Controls.Add(CreateMenuItem(
+                IconGenerator.CreateActivityIcon(),
+                "&Show Last Activity", // Alt+S
+                () => CloseWithAnimation(() => new ResumeWindow(_database).ShowDialog())
+            ));
 
-            var itemNote = CreateMenuItem(IconGenerator.CreateAddIcon(), "Add Note...", true, false);
-            itemNote.Location = new Point(0, yPos);
-            itemNote.Click += (s, e) =>
-            {
-                _outsideTimer?.Stop();
-                _closeTimer?.Stop();
-                this.Close();
-                var noteDialog = new NoteDialog(_database);
-                if (noteDialog.ShowDialog() == DialogResult.OK)
+            flowPanel.Controls.Add(CreateMenuItem(
+                IconGenerator.CreateAddIcon(),
+                "&Add Note...", // Alt+A
+                () => CloseWithAnimation(() =>
                 {
-                    // Show balloon notification
-                }
-            };
-            mainPanel.Controls.Add(itemNote);
-            yPos += itemNote.Height;
+                    var dlg = new NoteDialog(_database);
+                    if (dlg.ShowDialog() == DialogResult.OK) { }
+                })
+            ));
 
-            var separator2 = CreateSeparator();
-            separator2.Location = new Point(0, yPos);
-            mainPanel.Controls.Add(separator2);
-            yPos += separator2.Height + 5;
+            flowPanel.Controls.Add(CreateSeparator());
 
-            var itemLog = CreateMenuItem(IconGenerator.CreateFolderIcon(), "Open Log Folder", true, false);
-            itemLog.Location = new Point(0, yPos);
-            itemLog.Click += (s, e) =>
-            {
-                _outsideTimer?.Stop();
-                _closeTimer?.Stop();
-                this.Close();
-                System.Diagnostics.Process.Start("explorer.exe", _appDataPath);
-            };
-            mainPanel.Controls.Add(itemLog);
-            yPos += itemLog.Height;
+            flowPanel.Controls.Add(CreateMenuItem(
+                IconGenerator.CreateFolderIcon(),
+                "&Open Log Folder", // Alt+O
+                () => CloseWithAnimation(() => System.Diagnostics.Process.Start("explorer.exe", _appDataPath))
+            ));
 
-            var itemExit = CreateMenuItem(IconGenerator.CreateExitIcon(), "Exit", true, false);
-            itemExit.Location = new Point(0, yPos);
-            itemExit.Click += (s, e) =>
-            {
-                _outsideTimer?.Stop();
-                _closeTimer?.Stop();
-                this.Close();
-                Application.Exit();
-            };
-            mainPanel.Controls.Add(itemExit);
-            yPos += itemExit.Height;
+            flowPanel.Controls.Add(CreateMenuItem(
+                IconGenerator.CreateExitIcon(),
+                "E&xit", // Alt+X
+                () => CloseWithAnimation(() => Application.Exit())
+            ));
 
-            // Set form height based on content
-            this.Height = yPos + 15;
 
-            // KeyDown for Escape
-            this.KeyDown += (s, e) =>
-            {
-                if (e.KeyCode == Keys.Escape)
-                {
-                    CloseWithAnimation();
-                }
-            };
-
-            this.FormClosed += (s, e) =>
-            {
-                _closeTimer?.Stop();
-                _outsideTimer?.Stop();
-                _fadeTimer?.Stop();
-            };
+            this.Height = flowPanel.PreferredSize.Height + 15;
 
             this.ResumeLayout(false);
         }
@@ -230,39 +163,50 @@ namespace ActivityTracker.UI
                 this.Location = new Point(screen.Left, this.Location.Y);
             }
 
-            // Show with fade-in animation
             this.Opacity = 0;
             this.Show();
             FadeIn();
 
-            // Auto-close timeout (30 seconds)
             _closeTimer = new Timer { Interval = 30000 };
             _closeTimer.Tick += (s, e) => CloseWithAnimation();
             _closeTimer.Start();
 
-            // Reset timer on mouse move
             this.MouseMove += (s, e) =>
             {
                 _closeTimer?.Stop();
                 _closeTimer?.Start();
             };
 
-            // Click outside detection
             _outsideTimer = new Timer { Interval = 100 };
             _outsideTimer.Tick += (s, e) =>
             {
+                if (this.IsDisposed || !this.IsHandleCreated) return; // safety net
+
                 var mousePos = Cursor.Position;
                 var formRect = this.RectangleToScreen(this.ClientRectangle);
 
-                if (!formRect.Contains(mousePos))
+                if (!formRect.Contains(mousePos) && Control.MouseButtons != MouseButtons.None)
                 {
-                    if (Control.MouseButtons != MouseButtons.None)
-                    {
-                        CloseWithAnimation();
-                    }
+                    CloseWithAnimation();
                 }
             };
             _outsideTimer.Start();
+
+            // Guaranteed cleanup regardless of how/why the form closes
+            this.FormClosed += (s, e) =>
+            {
+                _closeTimer?.Stop();
+                _closeTimer?.Dispose();
+                _closeTimer = null;
+
+                _outsideTimer?.Stop();
+                _outsideTimer?.Dispose();
+                _outsideTimer = null;
+
+                _fadeTimer?.Stop();
+                _fadeTimer?.Dispose();
+                _fadeTimer = null;
+            };
         }
 
         private void FadeIn()
@@ -271,6 +215,8 @@ namespace ActivityTracker.UI
             _fadeTimer = new Timer { Interval = 15 };
             _fadeTimer.Tick += (s, e) =>
             {
+                if (this.IsDisposed) { _fadeTimer?.Stop(); return; }
+
                 if (_opacity < 1f)
                 {
                     _opacity = Math.Min(1f, _opacity + 0.1f);
@@ -284,7 +230,7 @@ namespace ActivityTracker.UI
             _fadeTimer.Start();
         }
 
-        private void CloseWithAnimation()
+        private void CloseWithAnimation(Action? onClosed = null)
         {
             if (_isClosing) return;
             _isClosing = true;
@@ -296,6 +242,8 @@ namespace ActivityTracker.UI
             _fadeTimer = new Timer { Interval = 15 };
             _fadeTimer.Tick += (s, e) =>
             {
+                if (this.IsDisposed) { _fadeTimer?.Stop(); return; }
+
                 if (_opacity > 0f)
                 {
                     _opacity = Math.Max(0f, _opacity - 0.15f);
@@ -304,7 +252,8 @@ namespace ActivityTracker.UI
                 else
                 {
                     _fadeTimer?.Stop();
-                    this.Close();
+                    this.Close();       // triggers FormClosed cleanup you already added
+                    onClosed?.Invoke();  // now safe: menu is fully gone
                 }
             };
             _fadeTimer.Start();
@@ -333,13 +282,15 @@ namespace ActivityTracker.UI
             return panel;
         }
 
-        private Panel CreateMenuItem(Bitmap icon, string text, bool enabled, bool highlighted)
+        private Panel CreateMenuItem(Bitmap icon, string text, Action onClick, bool highlighted = false)
         {
             var panel = new Panel
             {
                 Height = 36,
                 Width = 280,
-                BackColor = highlighted ? Color.FromArgb(230, 245, 255) : Color.White
+                BackColor = highlighted ? Color.FromArgb(230, 245, 255) : Color.White,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0)
             };
 
             var pictureBox = new PictureBox
@@ -349,7 +300,6 @@ namespace ActivityTracker.UI
                 Location = new Point(10, 8),
                 SizeMode = PictureBoxSizeMode.Zoom
             };
-            panel.Controls.Add(pictureBox);
 
             var label = new Label
             {
@@ -357,17 +307,22 @@ namespace ActivityTracker.UI
                 Location = new Point(40, 8),
                 Size = new Size(230, 20),
                 Font = new Font("Segoe UI", 9),
-                ForeColor = enabled ? Color.FromArgb(51, 51, 51) : Color.Gray,
-                TextAlign = ContentAlignment.MiddleLeft
+                ForeColor = Color.FromArgb(51, 51, 51),
+                TextAlign = ContentAlignment.MiddleLeft,
+                UseMnemonic = true // enables Alt+Key shortcuts
             };
-            panel.Controls.Add(label);
 
-            if (enabled && !highlighted)
-            {
-                panel.MouseEnter += (s, e) => panel.BackColor = Color.FromArgb(229, 243, 255);
-                panel.MouseLeave += (s, e) => panel.BackColor = Color.White;
-                panel.Cursor = Cursors.Hand;
-            }
+            // Unified click handling
+            panel.Click += (s, e) => onClick();
+            label.Click += (s, e) => onClick();
+            pictureBox.Click += (s, e) => onClick();
+
+            // Hover effect
+            panel.MouseEnter += (s, e) => panel.BackColor = Color.FromArgb(229, 243, 255);
+            panel.MouseLeave += (s, e) => panel.BackColor = highlighted ? Color.FromArgb(230, 245, 255) : Color.White;
+
+            panel.Controls.Add(pictureBox);
+            panel.Controls.Add(label);
 
             return panel;
         }

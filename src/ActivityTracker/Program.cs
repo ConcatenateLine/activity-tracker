@@ -3,14 +3,17 @@ using System.Windows.Forms;
 
 namespace ActivityTracker
 {
-    static class Program
+    internal static class Program
     {
         [STAThread]
         static void Main()
         {
+            // Standard WinForms setup
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+
+            // Run the tray application context
+            Application.Run(new TrayApplicationContext());
         }
     }
 }

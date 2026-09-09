@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows.Forms;
 using ActivityTracker.Database;
+using ActivityTracker.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 namespace ActivityTracker.Tracking
@@ -11,10 +12,9 @@ namespace ActivityTracker.Tracking
         private readonly SQLiteDatabase _database;
         private readonly NotifyIcon _trayIcon;
         private Timer? _timer;
-        private DateTime? _lastActivityTime;
         private bool _wasIdle = false;
-        private const int PollIntervalMs = 3000;
-        private const int IdleThresholdMinutes = 3;
+        private const int PollIntervalMs = 500; // Check every 500ms
+        private readonly double IdleThresholdMinutes = 0.5; // Consider idle after 0.5 minute
 
         public IdleDetector(SQLiteDatabase database, NotifyIcon trayIcon)
         {
@@ -39,50 +39,52 @@ namespace ActivityTracker.Tracking
         {
             try
             {
-                var lastTimestamp = _database.GetLastCommandTimestamp();
+                // Real, system-wide idle time (keyboard/mouse), not derived
+                // from the activity log - this is what actually tells us
+                // whether the user is at the machine right now.
+                var idleTime = Win32Interop.GetSystemIdleTime();
+                bool isIdleNow = idleTime.TotalMinutes >= IdleThresholdMinutes;
 
-                if (lastTimestamp.HasValue)
+                if (isIdleNow && !_wasIdle)
                 {
-                    if (_lastActivityTime == null)
-                    {
-                        _lastActivityTime = lastTimestamp.Value;
-                    }
-                    else
-                    {
-                        var timeDiff = (lastTimestamp.Value - _lastActivityTime.Value).TotalMinutes;
-
-                        // Check if we were idle and now have new activity
-                        if (timeDiff > IdleThresholdMinutes && !_wasIdle)
-                        {
-                            _wasIdle = true;
-                        }
-                        else if (timeDiff <= IdleThresholdMinutes && _wasIdle)
-                        {
-                            // User returned from idle - show popup
-                            _wasIdle = false;
-
-                            // Get last 3 logs before the idle period
-                            var recentCommands = _database.GetRecentCommands(3);
-                            var recentNotes = _database.GetRecentNotes(3);
-
-                            if (recentCommands.Count > 0 || recentNotes.Count > 0)
-                            {
-                                var summary = string.Join("\n",
-                                    recentCommands.Take(3).Select(c => $"CMD: {c.Command}").Concat(
-                                    recentNotes.Take(3).Select(n => $"NOTE: {n.Text}")));
-
-                                _trayIcon.ShowBalloonTip(5000, "Welcome back!", $"Last activity:\n{summary}", ToolTipIcon.Info);
-                            }
-                        }
-
-                        _lastActivityTime = lastTimestamp.Value;
-                    }
+                    _wasIdle = true;
+                }
+                else if (!isIdleNow && _wasIdle)
+                {
+                    // Input just resumed after being idle - show the resume toast.
+                    _wasIdle = false;
+                    ShowResumeToast();
                 }
             }
             catch (Exception ex)
             {
                 // Log error but continue running
                 System.Diagnostics.Debug.WriteLine($"Idle detection error: {ex.Message}");
+            }
+        }
+
+        private void ShowResumeToast()
+        {
+            try
+            {
+                var recentCommands = _database.GetRecentCommands(3)
+                    .Select(c => c.Command)
+                    .ToList();
+
+                var recentNotes = _database.GetRecentNotes(3)
+                    .Select(n => n.Text)
+                    .ToList();
+
+                var toast = new ActivityTracker.UI.ResumeNotification("Welcome back!", recentCommands, recentNotes);
+                toast.ShowSlide();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Resume toast error: {ex.Message}");
+
+                // Fall back to the balloon tip if the custom toast fails for any reason
+                // (e.g. no primary screen available in an unusual session state).
+                _trayIcon.ShowBalloonTip(5000, "Welcome back!", "Activity resumed.", ToolTipIcon.Info);
             }
         }
     }

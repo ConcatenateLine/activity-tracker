@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Drawing;
 using System.Windows.Forms;
 using ActivityTracker.Database;
@@ -54,6 +55,16 @@ namespace ActivityTracker
             
             this.ResumeLayout(false);
         }
+
+        protected override void SetVisibleCore(bool value)
+        {
+            // Prevent the form from ever becoming visible
+            if (!IsHandleCreated)
+                base.SetVisibleCore(false);
+            else
+                base.SetVisibleCore(value);
+        }
+
 
         private void RunMigration()
         {

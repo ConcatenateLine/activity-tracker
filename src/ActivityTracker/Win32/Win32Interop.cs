@@ -21,6 +21,10 @@ namespace ActivityTracker.Win32
         [DllImport("dwmapi.dll")]
         public static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
 
+        [DllImport("user32.dll")]
+        private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+
         [StructLayout(LayoutKind.Sequential)]
         public struct POINT
         {
@@ -36,5 +40,30 @@ namespace ActivityTracker.Win32
             public int cyTopHeight;
             public int cyBottomHeight;
         }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LASTINPUTINFO
+        {
+            public uint cbSize;
+            public uint dwTime;
+        }
+
+        /// <summary>
+        /// Returns how long it has been since the last keyboard or mouse input,
+        /// system-wide (not limited to any particular window/process).
+        /// </summary>
+        public static TimeSpan GetSystemIdleTime()
+        {
+            var info = new LASTINPUTINFO();
+            info.cbSize = (uint)Marshal.SizeOf(info);
+        
+            if (!GetLastInputInfo(ref info))
+                return TimeSpan.Zero; // fail safe: treat as "not idle" rather than crash
+        
+            uint idleTicks = (uint)Environment.TickCount - info.dwTime;
+            return TimeSpan.FromMilliseconds(idleTicks);
+        }
+
+
     }
 }
