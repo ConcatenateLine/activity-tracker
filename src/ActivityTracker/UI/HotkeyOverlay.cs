@@ -125,7 +125,7 @@ namespace ActivityTracker.UI
             // using var outerBrush = new SolidBrush(Color.Black);
             using var dividerPen = new Pen(UiStyle.Border, 1f);
             using var textBrush = new SolidBrush(UiStyle.TextPrimary);
-            using var shortFont = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
+            using var shortFont =  new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
             using var descFont = new Font("Segoe UI", 8, FontStyle.Regular);
             using var format = new StringFormat
             {
@@ -154,9 +154,9 @@ namespace ActivityTracker.UI
                 if (i > 0)
                     g.DrawLine(dividerPen, x, 10, x, Height - 10);
 
-                g.DrawString(option.Short, shortFont, textBrush,
-                    new RectangleF(x + 6, 6, itemWidth - 12, 10), format);
                 g.DrawString(option.Description, descFont, textBrush,
+                    new RectangleF(x + 6, 6, itemWidth - 12, 10), format);
+                g.DrawString(option.Short, shortFont, textBrush,
                     new RectangleF(x + 4, 20, itemWidth - 8, 10), format);
             }
         }
