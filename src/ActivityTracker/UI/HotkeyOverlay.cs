@@ -10,14 +10,24 @@ namespace ActivityTracker.UI
         private System.Windows.Forms.Timer? _fadeTimer;
         private System.Windows.Forms.Timer? _timeoutTimer;
 
-        private float _opacity = 0f;
+        private float _opacity = 1f;
         private bool _isClosing = false;
+        private bool _isSlidingOut = false;
+
+        private int _restLeft;
+        private int _restTop;
+        private Timer? _slideTimer;
+        private Action? _onClosed;
 
         public event Action<Keys>? SecondaryKeyPressed;
 
-        private const int Diameter = 240;
-        private const int HubRadius = 42;
-        private const int ScreenMargin = 16;
+        private const int OverlayWidth = 420;
+        private const int OverlayHeight = 38;
+        private const int CornerRadius = 14;
+        private const int ScreenMargin = 0;
+        private const int ItemGap = 0;
+        private const int SlideStepPx = 18;
+        private const int SlideIntervalMs = 10;
 
         // Slice definitions: short key label, description, and the compass
         // angle it's centered on (GDI+ convention: 0=east, 90=south,
@@ -35,17 +45,20 @@ namespace ActivityTracker.UI
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.Manual;
             this.TopMost = true;
-            this.BackColor = UiStyle.Background;
-            this.Opacity = 0; // start invisible
-            this.Width = Diameter;
-            this.Height = Diameter;
+            this.BackColor = Color.Black;
+            this.Opacity = 1;
+            this.Width = OverlayWidth;
+            this.Height = OverlayHeight;
             this.ShowInTaskbar = false;
             this.DoubleBuffered = true;
 
             var workArea = Screen.PrimaryScreen.WorkingArea;
-            this.Location = new Point(workArea.Left + ScreenMargin, workArea.Top + ScreenMargin);
+            _restLeft = workArea.Right - OverlayWidth - ScreenMargin-20;
+            _restTop = workArea.Bottom - OverlayHeight - ScreenMargin;
+            // Start below the working area so the overlay slides upward from the bottom.
+            this.Location = new Point(_restLeft, workArea.Bottom);
 
-            this.Resize += (s, e) => ApplyCircularRegion();
+            this.Resize += (s, e) => ApplyRoundedRegion();
 
             // Interaction is unchanged from before: keyboard only.
             this.KeyPreview = true;
@@ -55,8 +68,8 @@ namespace ActivityTracker.UI
 
             this.Shown += (s, e) =>
             {
-                ApplyCircularRegion();
-                FadeIn();
+                ApplyRoundedRegion();
+                StartSlideIn();
             };
 
             // Guaranteed cleanup no matter how/why the form closes
@@ -70,6 +83,10 @@ namespace ActivityTracker.UI
                 _timeoutTimer?.Dispose();
                 _timeoutTimer = null;
 
+                _slideTimer?.Stop();
+                _slideTimer?.Dispose();
+                _slideTimer = null;
+
                 this.Region?.Dispose();
             };
         }
@@ -80,98 +97,137 @@ namespace ActivityTracker.UI
             this.Activate(); // force focus so KeyDown actually fires
         }
 
-        private void ApplyCircularRegion()
+        private void ApplyRoundedRegion()
         {
             var oldRegion = this.Region;
 
-            var path = new GraphicsPath();
-            path.AddEllipse(0, 0, this.Width, this.Height);
-            this.Region = new Region(path);
+            using var path = new GraphicsPath();
+            int d = CornerRadius * 2;
 
+            // Top corners rounded; bottom corners are square (90 degrees).
+            path.AddArc(new Rectangle(0, 0, d, d), 180, 90);
+            path.AddArc(new Rectangle(Width - d, 0, d, d), 270, 90);
+            path.AddLine(Width, CornerRadius, Width, Height);
+            path.AddLine(Width, Height, 0, Height);
+            path.AddLine(0, Height, 0, CornerRadius);
+            path.CloseFigure();
+
+            this.Region = new Region(path);
             oldRegion?.Dispose();
         }
 
-        private void OnPaint(object? sender, PaintEventArgs e)
+       private void OnPaint(object? sender, PaintEventArgs e)
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            float cx = this.Width / 2f;
-            float cy = this.Height / 2f;
-            float outerRadius = Diameter / 2f - 1f;
-
+            // using var outerBrush = new SolidBrush(Color.Black);
             using var dividerPen = new Pen(UiStyle.Border, 1f);
-            using var sliceBrush = new SolidBrush(UiStyle.BackgroundAlt);
             using var textBrush = new SolidBrush(UiStyle.TextPrimary);
-            using var shortFont = new Font("Segoe UI", 14, FontStyle.Bold);
+            using var shortFont = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
             using var descFont = new Font("Segoe UI", 8, FontStyle.Regular);
-            using var centerFormat = new StringFormat
+            using var format = new StringFormat
             {
                 Alignment = StringAlignment.Center,
                 LineAlignment = StringAlignment.Center
             };
 
-            var outerRect = new RectangleF(cx - outerRadius, cy - outerRadius, outerRadius * 2, outerRadius * 2);
+            var outer = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
+            using var path = new GraphicsPath();
+            float d = CornerRadius * 2f;
+            path.AddArc(new RectangleF(outer.Left, outer.Top, d, d), 180, 90);
+            path.AddArc(new RectangleF(outer.Right - d, outer.Top, d, d), 270, 90);
+            path.AddLine(outer.Right, outer.Top + CornerRadius, outer.Right, outer.Bottom);
+            path.AddLine(outer.Right, outer.Bottom, outer.Left, outer.Bottom);
+            path.AddLine(outer.Left, outer.Bottom, outer.Left, outer.Top + CornerRadius);
+            path.CloseFigure();
+            // g.FillPath(outerBrush, path);
+            // g.DrawPath(dividerPen, path);
 
-            foreach (var option in _options)
+            float itemWidth = (Width - 2f) / _options.Length;
+            for (int i = 0; i < _options.Length; i++)
             {
-                float startAngle = option.CenterAngle - 45f;
+                var option = _options[i];
+                float x = i * itemWidth;
 
-                using var slicePath = new GraphicsPath();
-                slicePath.AddPie(outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height, startAngle, 90f);
-                g.FillPath(sliceBrush, slicePath);
-                g.DrawPath(dividerPen, slicePath);
-
-                // Label position: partway between hub edge and outer edge.
-                float labelRadius = HubRadius + (outerRadius - HubRadius) * 0.62f;
-                double rad = option.CenterAngle * Math.PI / 180.0;
-                float labelX = cx + labelRadius * (float)Math.Cos(rad);
-                float labelY = cy + labelRadius * (float)Math.Sin(rad);
-
-                var shortSize = g.MeasureString(option.Short, shortFont);
-                var descSize = g.MeasureString(option.Description, descFont);
-                float totalHeight = shortSize.Height + descSize.Height - 2f;
+                if (i > 0)
+                    g.DrawLine(dividerPen, x, 10, x, Height - 10);
 
                 g.DrawString(option.Short, shortFont, textBrush,
-                    labelX, labelY - totalHeight / 2f + shortSize.Height / 2f, centerFormat);
+                    new RectangleF(x + 6, 6, itemWidth - 12, 10), format);
                 g.DrawString(option.Description, descFont, textBrush,
-                    labelX, labelY + totalHeight / 2f - descSize.Height / 2f, centerFormat);
-            }
-
-            // Hub: filled circle with a hamburger-style glyph, purely decorative.
-            using var hubBrush = new SolidBrush(Color.FromArgb(240, 240, 240));
-            g.FillEllipse(hubBrush, cx - HubRadius, cy - HubRadius, HubRadius * 2, HubRadius * 2);
-
-            using var hubPen = new Pen(Color.FromArgb(60, 60, 60), 2.2f);
-            float lineWidth = HubRadius * 0.7f;
-            for (int line = -1; line <= 1; line++)
-            {
-                float y = cy + line * (HubRadius * 0.28f);
-                g.DrawLine(hubPen, cx - lineWidth / 2f, y, cx + lineWidth / 2f, y);
+                    new RectangleF(x + 4, 20, itemWidth - 8, 10), format);
             }
         }
 
-        private void FadeIn()
+        private void StartSlideIn()
         {
-            _opacity = 0f;
-            _fadeTimer = new Timer { Interval = 15 };
-            _fadeTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed) { _fadeTimer?.Stop(); return; }
+            _slideTimer?.Stop();
+            _slideTimer?.Dispose();
 
-                if (_opacity < 1f)
-                {
-                    _opacity = Math.Min(1f, _opacity + 0.1f);
-                    this.Opacity = _opacity;
-                }
+            var workArea = Screen.PrimaryScreen.WorkingArea;
+
+            // Start completely below the taskbar/work area and slide upward
+            // into the resting position.
+            Left = _restLeft;
+            Top = workArea.Bottom;
+            // Stay behind the taskbar while the menu emerges. It is promoted
+            // back to TopMost only after the slide-in completes.
+            TopMost = false;
+
+            _slideTimer = new Timer { Interval = SlideIntervalMs };
+            _slideTimer.Tick += (s, e) =>
+            {
+                if (IsDisposed) { _slideTimer?.Stop(); return; }
+
+                if (Top > _restTop)
+                    Top = Math.Max(_restTop, Top - SlideStepPx);
                 else
                 {
-                    _fadeTimer?.Stop();
-                    StartTimeout(); // begin auto-close countdown
+                    _slideTimer?.Stop();
+                    _slideTimer?.Dispose();
+                    _slideTimer = null;
+                    TopMost = true;
+                    BringToFront();
+                    StartTimeout();
                 }
             };
-            _fadeTimer.Start();
+            _slideTimer.Start();
+        }
+
+        private void SlideOut()
+        {
+            if (_isSlidingOut || IsDisposed) return;
+            _isSlidingOut = true;
+
+            _timeoutTimer?.Stop();
+            _slideTimer?.Stop();
+            _slideTimer?.Dispose();
+
+            var workArea = Screen.PrimaryScreen.WorkingArea;
+            // Drop from the resting position to the taskbar edge while staying
+            // behind the taskbar, then stop there.
+            TopMost = false;
+            _slideTimer = new Timer { Interval = SlideIntervalMs };
+            _slideTimer.Tick += (s, e) =>
+            {
+                if (IsDisposed) { _slideTimer?.Stop(); return; }
+
+                if (Top < workArea.Bottom)
+                    Top = Math.Min(workArea.Bottom, Top + SlideStepPx);
+                else
+                {
+                    _slideTimer?.Stop();
+                    _slideTimer?.Dispose();
+                    _slideTimer = null;
+                    var callback = _onClosed;
+                    _onClosed = null;
+                    Close();
+                    callback?.Invoke();
+                }
+            };
+            _slideTimer.Start();
         }
 
         private void StartTimeout()
@@ -182,7 +238,7 @@ namespace ActivityTracker.UI
                 if (this.IsDisposed) { _timeoutTimer?.Stop(); return; }
 
                 _timeoutTimer?.Stop();
-                CloseWithFade();
+                SlideOut();
             };
             _timeoutTimer.Start();
         }
@@ -203,26 +259,10 @@ namespace ActivityTracker.UI
 
             _fadeTimer?.Stop();
             _timeoutTimer?.Stop();
+            _slideTimer?.Stop();
 
-            _opacity = 1f;
-            _fadeTimer = new Timer { Interval = 15 };
-            _fadeTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed) { _fadeTimer?.Stop(); return; }
-
-                if (_opacity > 0f)
-                {
-                    _opacity = Math.Max(0f, _opacity - 0.1f);
-                    this.Opacity = _opacity;
-                }
-                else
-                {
-                    _fadeTimer?.Stop();
-                    this.Close();        // triggers FormClosed cleanup above
-                    onClosed?.Invoke();  // now safe: overlay is fully gone
-                }
-            };
-            _fadeTimer.Start();
+            _onClosed = onClosed;
+            SlideOut();
         }
     }
 }
