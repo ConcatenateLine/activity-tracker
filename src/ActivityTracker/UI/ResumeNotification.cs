@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using System.Runtime.InteropServices;
 using Timer = System.Windows.Forms.Timer;
 
 namespace ActivityTracker.UI
@@ -19,6 +20,27 @@ namespace ActivityTracker.UI
     /// </summary>
     public class ResumeNotification : Form
     {
+        private const int WS_EX_NOACTIVATE = 0x08000000;
+        private const int SW_SHOWNOACTIVATE = 4;
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(
+            IntPtr hWnd,
+            IntPtr hWndInsertAfter,
+            int X,
+            int Y,
+            int cx,
+            int cy,
+            uint uFlags);
+
         public enum ActivityKind { Work, Command, Note, Copy }
 
         public readonly struct ActivityItem
@@ -80,6 +102,11 @@ namespace ActivityTracker.UI
             this.TopMost = true;
             this.ShowInTaskbar = false;
             this.BackColor = UiStyle.Background;
+
+            // Passive notification: the window must NEVER become the
+            // foreground/active window. This is important because otherwise
+            // the application the user is typing in can lose keyboard focus.
+            this.SetStyle(ControlStyles.Selectable, false);
             this.DoubleBuffered = true;
 
             this.Width = ExpandedWidth;
@@ -107,6 +134,32 @@ namespace ActivityTracker.UI
 
                 this.Region?.Dispose();
             };
+        }
+
+        protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_NOACTIVATE;
+                return cp;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_MOUSEACTIVATE = 0x0021;
+            const int MA_NOACTIVATE = 0x0003;
+
+            if (m.Msg == WM_MOUSEACTIVATE)
+            {
+                m.Result = (IntPtr)MA_NOACTIVATE;
+                return;
+            }
+
+            base.WndProc(ref m);
         }
 
         private void BuildExpandedContent(IReadOnlyList<ActivityItem> work,
@@ -423,7 +476,20 @@ namespace ActivityTracker.UI
                 control.Visible = true;
 
             this.Top = _workArea.Top - this.Height;
+
+            // Do not use a normal Show() here: make the native window visible
+            // without activating it, then keep it topmost without activation.
             base.Show();
+            ShowWindow(this.Handle, SW_SHOWNOACTIVATE);
+            SetWindowPos(
+                this.Handle,
+                HWND_TOPMOST,
+                this.Left,
+                this.Top,
+                this.Width,
+                this.Height,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW);
+
             StartSlideDown();
         }
 

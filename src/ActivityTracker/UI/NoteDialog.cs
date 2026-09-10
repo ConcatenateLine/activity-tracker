@@ -5,11 +5,25 @@ using ActivityTracker.Database;
 
 namespace ActivityTracker.UI
 {
+    /// <summary>
+    /// Dark card-style dialog for creating a note.
+    /// Follows the same visual language as ResumeNotification and HotkeyOverlay:
+    /// black header, dark card surface, subtle borders, rounded corners,
+    /// Segoe UI typography and the shared UiStyle palette.
+    /// </summary>
     public class NoteDialog : Form
     {
         private const int MaxNoteLength = 50;
 
+        private const int DialogWidth = 420;
+        private const int DialogHeight = 210;
+        private const int HeaderHeight = 42;
+        private const int CardRadius = 14;
+        private const int OuterPadding = 10;
+        private const int ContentPadding = 12;
+
         private readonly SQLiteDatabase _database;
+
         private TextBox? _textBox;
         private Label? _counterLabel;
         private Button? _okButton;
@@ -24,125 +38,225 @@ namespace ActivityTracker.UI
 
         private void InitializeComponent()
         {
-            this.SuspendLayout();
+            SuspendLayout();
 
-            this.Text = "Add Note";
-            this.Width = 400;
-            this.Height = 150;
-            this.StartPosition = FormStartPosition.CenterScreen;
-            this.FormBorderStyle = FormBorderStyle.None;
-            this.TopMost = true;
-            this.ShowInTaskbar = false;
-            this.BackColor = UiStyle.Background;
+            Text = "Add Note";
+            Width = DialogWidth;
+            Height = DialogHeight;
+            StartPosition = FormStartPosition.CenterScreen;
+            FormBorderStyle = FormBorderStyle.None;
+            TopMost = true;
+            ShowInTaskbar = false;
+            BackColor = UiStyle.Background;
+            DoubleBuffered = true;
 
-            // Prompt
-            var label = new Label
+            // ---------------------------------------------------------
+            // Header
+            // ---------------------------------------------------------
+
+            var header = new Panel
             {
-                Text = "What are you working on?",
-                Location = new Point(20, 30),
-                Size = new Size(360, 20),
-                Font = new Font("Segoe UI", 9),
-                ForeColor = UiStyle.TextSecondary
+                Location = new Point(OuterPadding, OuterPadding),
+                Size = new Size(DialogWidth - OuterPadding * 2, HeaderHeight),
+                BackColor = UiStyle.NotchBar
             };
 
+            UiStyle.ApplyRoundedRegion(header, CardRadius);
+
+            var title = new Label
+            {
+                Text = "Add Note",
+                Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
+                ForeColor = UiStyle.TextPrimary,
+                Location = new Point(14, 0),
+                Size = new Size(150, HeaderHeight),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = UiStyle.NotchBar
+            };
+
+            header.Controls.Add(title);
+
+            var closeGlyph = UiStyle.CreateCloseGlyph(CloseDialog);
+            closeGlyph.Size = new Size(28, 28);
+            closeGlyph.Location = new Point(header.Width - 34, 7);
+            closeGlyph.BackColor = UiStyle.NotchBar;
+            header.Controls.Add(closeGlyph);
+
+            // ---------------------------------------------------------
+            // Main content card
+            // ---------------------------------------------------------
+
+            int cardTop = OuterPadding + HeaderHeight + 8;
+            int cardHeight = DialogHeight - cardTop - OuterPadding;
+
+            var card = new Panel
+            {
+                Location = new Point(OuterPadding, cardTop),
+                Size = new Size(DialogWidth - OuterPadding * 2, cardHeight),
+                BackColor = UiStyle.CardBackground
+            };
+
+            UiStyle.ApplyRoundedRegion(card, CardRadius);
+
+            card.Paint += (s, e) =>
+            {
+                using var pen = new Pen(UiStyle.ContainerBorder, 1f);
+                using var path = UiStyle.RoundedRectPath(
+                    new Rectangle(0, 0, card.Width - 1, card.Height - 1),
+                    CardRadius);
+
+                e.Graphics.SmoothingMode =
+                    System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+                e.Graphics.DrawPath(pen, path);
+            };
+
+            // Prompt
+            var prompt = new Label
+            {
+                Text = "What are you working on?",
+                Location = new Point(ContentPadding, 9),
+                Size = new Size(card.Width - ContentPadding * 2, 20),
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = UiStyle.TextSecondary,
+                BackColor = UiStyle.CardBackground
+            };
+
+            card.Controls.Add(prompt);
+
+            // Input
             _textBox = new TextBox
             {
-                Location = new Point(20, 50),
-                Size = new Size(340, 26),
-                Font = new Font("Segoe UI", 11),
+                Location = new Point(ContentPadding, 31),
+                Size = new Size(card.Width - ContentPadding * 2, 28),
+                Font = new Font("Segoe UI", 10f),
                 BackColor = UiStyle.BackgroundAlt,
                 ForeColor = UiStyle.TextPrimary,
                 BorderStyle = BorderStyle.FixedSingle,
                 MaxLength = MaxNoteLength
             };
 
+            card.Controls.Add(_textBox);
+
+            // Character counter
             _counterLabel = new Label
             {
                 Text = $"0/{MaxNoteLength}",
-                Location = new Point(20, 80),
-                Size = new Size(340, 16),
-                Font = new Font("Segoe UI", 9),
+                Location = new Point(ContentPadding, 61),
+                Size = new Size(card.Width - ContentPadding * 2, 18),
+                Font = new Font("Segoe UI", 8f),
                 ForeColor = UiStyle.TextSecondary,
-                TextAlign = ContentAlignment.MiddleRight
+                TextAlign = ContentAlignment.MiddleRight,
+                BackColor = UiStyle.CardBackground
             };
 
-            _textBox.TextChanged += (s, e) =>
+            card.Controls.Add(_counterLabel);
+
+            // Cancel
+            var cancelButton = new Button
             {
-                var len = _textBox.Text.Length;
-                _counterLabel.Text = $"{len}/{MaxNoteLength}";
-                _counterLabel.ForeColor = len >= MaxNoteLength ? UiStyle.Accent : UiStyle.TextSecondary;
-
-                // Don't let a note that's only whitespace be saved.
-                _okButton!.Enabled = !string.IsNullOrWhiteSpace(_textBox.Text);
+                Text = "Cancel",
+                Location = new Point(card.Width - 132, card.Height - 39),
+                Size = new Size(58, 27),
+                Font = new Font("Segoe UI", 8.5f),
+                BackColor = UiStyle.CardBackground,
+                ForeColor = UiStyle.TextPrimary,
+                FlatStyle = FlatStyle.Flat,
+                DialogResult = DialogResult.Cancel,
+                Cursor = Cursors.Hand
             };
 
-            // OK button - filled accent
+            cancelButton.FlatAppearance.BorderColor = UiStyle.Border;
+            cancelButton.FlatAppearance.BorderSize = 1;
+            cancelButton.FlatAppearance.MouseOverBackColor = UiStyle.HoverBackground;
+
+            card.Controls.Add(cancelButton);
+
+            // OK
             _okButton = new Button
             {
-                Text = "OK",
-                Location = new Point(235, 110),
-                Size = new Size(55, 25),
-                Font = new Font("Segoe UI", 9),
+                Text = "Save",
+                Location = new Point(card.Width - 68, card.Height - 39),
+                Size = new Size(56, 27),
+                Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold),
                 BackColor = UiStyle.Accent,
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 DialogResult = DialogResult.OK,
-                Enabled = false // nothing typed yet
+                Enabled = false,
+                Cursor = Cursors.Hand
             };
+
             _okButton.FlatAppearance.BorderSize = 0;
+            _okButton.FlatAppearance.MouseOverBackColor = UiStyle.Accent;
 
-            // Cancel button - outline
-            var cancelButton = new Button
+            card.Controls.Add(_okButton);
+
+            Controls.Add(card);
+            Controls.Add(header);
+
+            AcceptButton = _okButton;
+            CancelButton = cancelButton;
+
+            // ---------------------------------------------------------
+            // Behavior
+            // ---------------------------------------------------------
+
+            _textBox.TextChanged += (s, e) =>
             {
-                Text = "Cancel",
-                Location = new Point(295, 110),
-                Size = new Size(55, 25),
-                Font = new Font("Segoe UI", 9),
-                BackColor = UiStyle.Background,
-                ForeColor = UiStyle.TextPrimary,
-                FlatStyle = FlatStyle.Flat,
-                DialogResult = DialogResult.Cancel
+                if (_textBox == null || _counterLabel == null || _okButton == null)
+                    return;
+
+                int len = _textBox.Text.Length;
+
+                _counterLabel.Text = $"{len}/{MaxNoteLength}";
+                _counterLabel.ForeColor =
+                    len >= MaxNoteLength
+                        ? UiStyle.Accent
+                        : UiStyle.TextSecondary;
+
+                _okButton.Enabled =
+                    !string.IsNullOrWhiteSpace(_textBox.Text);
             };
-            cancelButton.FlatAppearance.BorderColor = UiStyle.TextSecondary;
-            cancelButton.FlatAppearance.BorderSize = 1;
 
-            this.Controls.Add(label);
-            this.Controls.Add(_textBox);
-            this.Controls.Add(_counterLabel);
-            this.Controls.Add(_okButton);
-            this.Controls.Add(cancelButton);
+            Resize += (s, e) => ApplyDialogRegion();
 
-            this.AcceptButton = _okButton;
-            this.CancelButton = cancelButton;
-
-            this.Resize += (s, e) => UiStyle.ApplyRoundedRegion(this);
-            this.Shown += (s, e) =>
+            Shown += (s, e) =>
             {
-                UiStyle.ApplyRoundedRegion(this);
-                _textBox.Focus(); // land the cursor straight in the field
+                ApplyDialogRegion();
+                _textBox.Focus();
+                _textBox.SelectAll();
             };
 
-            // CancelButton already closes on Escape, but this guarantees it
-            // even if focus ends up somewhere unexpected.
-            UiStyle.CloseOnEscape(this, () =>
+            UiStyle.CloseOnEscape(this, CloseDialog);
+
+            FormClosed += (s, e) =>
             {
-                this.DialogResult = DialogResult.Cancel;
-                this.Close();
-            });
+                Region?.Dispose();
+            };
 
-            this.FormClosed += (s, e) => this.Region?.Dispose();
+            ResumeLayout(false);
+        }
 
-            this.ResumeLayout(false);
+        private void ApplyDialogRegion()
+        {
+            UiStyle.ApplyRoundedRegion(this, CardRadius);
+        }
+
+        private void CloseDialog()
+        {
+            DialogResult = DialogResult.Cancel;
+            Close();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (this.DialogResult == DialogResult.OK && _textBox != null)
+            if (DialogResult == DialogResult.OK && _textBox != null)
             {
                 var text = _textBox.Text.Trim();
 
-                // Defensive: MaxLength already caps typed/pasted input, but
-                // this guarantees the invariant even if that changes later.
+                // Defensive limit even though TextBox.MaxLength already
+                // prevents normal typed/pasted input from exceeding it.
                 if (text.Length > MaxNoteLength)
                     text = text.Substring(0, MaxNoteLength);
 
@@ -150,9 +264,13 @@ namespace ActivityTracker.UI
 
                 if (!string.IsNullOrEmpty(NoteText))
                 {
-                    _database.AddNote(DateTime.Now, Environment.CurrentDirectory, NoteText);
+                    _database.AddNote(
+                        DateTime.Now,
+                        Environment.CurrentDirectory,
+                        NoteText);
                 }
             }
+
             base.OnFormClosing(e);
         }
     }

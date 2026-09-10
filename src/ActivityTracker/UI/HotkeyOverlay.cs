@@ -122,7 +122,6 @@ namespace ActivityTracker.UI
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            // using var outerBrush = new SolidBrush(Color.Black);
             using var dividerPen = new Pen(UiStyle.Border, 1f);
             using var textBrush = new SolidBrush(UiStyle.TextPrimary);
             using var shortFont =  new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
@@ -142,8 +141,6 @@ namespace ActivityTracker.UI
             path.AddLine(outer.Right, outer.Bottom, outer.Left, outer.Bottom);
             path.AddLine(outer.Left, outer.Bottom, outer.Left, outer.Top + CornerRadius);
             path.CloseFigure();
-            // g.FillPath(outerBrush, path);
-            // g.DrawPath(dividerPen, path);
 
             float itemWidth = (Width - 2f) / _options.Length;
             for (int i = 0; i < _options.Length; i++)
