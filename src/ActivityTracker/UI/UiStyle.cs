@@ -124,24 +124,35 @@ namespace ActivityTracker.UI
             // Right wall.
             path.AddLine(w - r, r, w - r, h - r);
 
-            // Normal bottom-right rounded corner.
+
+             // ---------------------------------------------------------
+            // BOTTOM-RIGHT ROUNDED CORNER
+            // ---------------------------------------------------------
             var bottomRight = new Rectangle(
-                w - r * 2,
+                w - r * 3,
                 h - r * 2,
                 r * 2,
                 r * 2);
-            path.AddArc(bottomRight, 0, 90);
 
-            // Bottom edge.
-            path.AddLine(w - r, h, r, h);
-
-            // Normal bottom-left rounded corner.
-            var bottomLeft = new Rectangle(
+            path.AddArc(
+                bottomRight,
                 0,
+                90);
+
+            // ---------------------------------------------------------
+            // BOTTOM-LEFT ROUNDED CORNER
+            // ---------------------------------------------------------
+            var bottomLeft = new Rectangle(
+                r-1,
                 h - r * 2,
                 r * 2,
                 r * 2);
-            path.AddArc(bottomLeft, 90, 90);
+
+            path.AddArc(
+                bottomLeft,
+                90,
+                90);
+
 
             // Left wall.
             path.AddLine(r, h - r, r, r);
@@ -235,24 +246,6 @@ namespace ActivityTracker.UI
             close.MouseLeave += (s, e) => close.ForeColor = TextSecondary;
             close.Click += (s, e) => onClick();
             return close;
-        }
-
-        /// <summary>
-        /// Extends the DWM glass frame across the whole client area, which
-        /// restores a subtle native drop shadow around a borderless
-        /// (FormBorderStyle.None) form. Call once the form's handle exists,
-        /// e.g. in a Shown handler.
-        /// </summary>
-        public static void ApplyDropShadow(Form form)
-        {
-            var margins = new Win32Interop.MARGINS
-            {
-                cxLeftWidth = -1,
-                cxRightWidth = -1,
-                cyTopHeight = -1,
-                cyBottomHeight = -1
-            };
-            Win32Interop.DwmExtendFrameIntoClientArea(form.Handle, ref margins);
         }
 
         /// <summary>

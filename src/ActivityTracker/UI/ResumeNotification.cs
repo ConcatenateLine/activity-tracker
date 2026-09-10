@@ -57,7 +57,7 @@ namespace ActivityTracker.UI
         // --- Animation timing ---
         private const int AnimIntervalMs = 10;
         private const int AnimStepPx = 14;
-        private const int HoldDurationMs = 3500;
+        private const int HoldDurationMs = 9500;
 
         private const int MaxCopyChars = 300;
         private const int CloseGlyphRightMargin = 20;
