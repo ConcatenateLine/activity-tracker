@@ -92,7 +92,8 @@ namespace ActivityTracker.UI
         /// the "inverted round" transition visible in the reference image.
         /// The bottom corners remain conventionally rounded.
         /// </summary>
-        public static void ApplyNotchContainerRegion(
+       
+       public static void ApplyNotchContainerRegion(
             Control control,
             int topInset,
             int topCurveDepth,
@@ -101,73 +102,108 @@ namespace ActivityTracker.UI
             int w = control.Width;
             int h = control.Height;
 
-            // The inverted corners deliberately use the same radius as the
-            // normal bottom corners. They are localized to the corners only;
-            // there is no large concave transition across the whole element.
-            int r = Math.Max(1, Math.Min(
-                bottomRadius,
-                Math.Min(topInset, topCurveDepth)));
+            int r = Math.Max(
+                1,
+                Math.Min(
+                    bottomRadius,
+                    Math.Min(topInset, topCurveDepth)));
 
             var path = new GraphicsPath();
+
             path.StartFigure();
 
-            // Flush with the screen edge.
+            // =========================================================
+            // TOP EDGE - KEEP AS IS
+            // =========================================================
+
             path.AddLine(0, 0, w, 0);
 
-            // Top-right: one radius-sized concave quarter-circle.
+            // =========================================================
+            // TOP-RIGHT - KEEP AS IS
+            // =========================================================
+
             path.AddBezier(
                 w, 0,
                 w - r * 0.5523f, 0,
                 w - r, r * 0.4477f,
                 w - r, r);
 
-            // Right wall.
-            path.AddLine(w - r, r, w - r, h - r);
+            // =========================================================
+            // RIGHT SIDE
+            // =========================================================
 
+            path.AddLine(
+                w - r,
+                r,
+                w - r,
+                h - r);
 
-             // ---------------------------------------------------------
-            // BOTTOM-RIGHT ROUNDED CORNER
-            // ---------------------------------------------------------
-            var bottomRight = new Rectangle(
-                w - r * 3,
-                h - r * 2,
-                r * 2,
-                r * 2);
+            // =========================================================
+            // BOTTOM-RIGHT - NORMAL 90° ROUND
+            // =========================================================
 
             path.AddArc(
-                bottomRight,
+                new Rectangle(
+                    w - r * 3,
+                    h - r * 2,
+                    r * 2,
+                    r * 2),
                 0,
                 90);
 
-            // ---------------------------------------------------------
-            // BOTTOM-LEFT ROUNDED CORNER
-            // ---------------------------------------------------------
-            var bottomLeft = new Rectangle(
-                r-1,
-                h - r * 2,
+            // =========================================================
+            // BOTTOM - STRAIGHT
+            // =========================================================
+
+            path.AddLine(
+                w - r * 2,
+                h,
                 r * 2,
-                r * 2);
+                h);
+
+            // =========================================================
+            // BOTTOM-LEFT - NORMAL 90° ROUND
+            // =========================================================
 
             path.AddArc(
-                bottomLeft,
+                new Rectangle(
+                    r,
+                    h - r * 2,
+                    r * 2,
+                    r * 2),
                 90,
                 90);
 
+            // =========================================================
+            // LEFT SIDE
+            // =========================================================
 
-            // Left wall.
-            path.AddLine(r, h - r, r, r);
+            path.AddLine(
+                r,
+                h - r,
+                r,
+                r);
 
-            // Top-left: same radius, mirrored and inverted.
+            // =========================================================
+            // TOP-LEFT - KEEP AS IS
+            // =========================================================
+
             path.AddBezier(
-                r, r,
-                r, r * 0.4477f,
-                r * 0.5523f, 0,
-                0, 0);
+                r,
+                r,
+                r,
+                r * 0.4477f,
+                r * 0.5523f,
+                0,
+                0,
+                0);
 
             path.CloseFigure();
 
             var oldRegion = control.Region;
+
             control.Region = new Region(path);
+
             oldRegion?.Dispose();
             path.Dispose();
         }
