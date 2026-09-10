@@ -21,7 +21,8 @@ namespace ActivityTracker.UI
         public static readonly Color Accent = Color.FromArgb(72, 178, 233);
         public static readonly Color TextPrimary = Color.FromArgb(247, 248, 248);
         public static readonly Color TextSecondary = Color.FromArgb(150, 150, 150);
-        public static readonly Color Border = Color.FromArgb(60, 255, 255, 255);
+        public static readonly Color Border = Color.FromArgb(88, 89, 90);
+        public static readonly Color ContainerBorder = Color.FromArgb(68, 69, 70);
 
         /// <summary>
         /// Solid (non-alpha) divider color. Control.BackColor doesn't support
@@ -29,6 +30,13 @@ namespace ActivityTracker.UI
         /// the translucent Border color here would render as solid opaque
         /// white instead of a subtle line, so this is a separate solid tone.
         /// </summary>
+        // Notch-specific solid surfaces. No alpha colors or gradients.
+        public static readonly Color NotchBackground = Color.FromArgb(24, 24, 24);
+        public static readonly Color NotchBar = Color.FromArgb(0, 0, 0);
+        public static readonly Color CardBackground = Color.FromArgb(42, 43, 44);
+        public static readonly Color CopyBackground = Color.FromArgb(54, 55, 56);
+        public static readonly Color HoverText = Color.White;
+
         public static readonly Color Divider = Color.FromArgb(55, 55, 55);
 
         public const int CornerRadius = 14;
@@ -64,6 +72,125 @@ namespace ActivityTracker.UI
             var bounds = new Rectangle(0, 0, form.Width, form.Height);
             form.Region = new Region(RoundedRectPath(bounds, radius));
             oldRegion?.Dispose();
+        }
+
+        public static void ApplyRoundedRegion(Control control, int radius)
+        {
+            var oldRegion = control.Region;
+            var bounds = new Rectangle(0, 0, control.Width, control.Height);
+            control.Region = new Region(RoundedRectPath(bounds, radius));
+            oldRegion?.Dispose();
+        }
+
+        /// <summary>
+        /// Applies the screen-attached notch silhouette used by
+        /// ResumeNotification.
+        ///
+        /// The top edge is completely flush with the monitor edge. Instead of
+        /// ordinary rounded top corners, each upper corner curves inward
+        /// (concave) before reaching the narrower vertical side. This creates
+        /// the "inverted round" transition visible in the reference image.
+        /// The bottom corners remain conventionally rounded.
+        /// </summary>
+        public static void ApplyNotchContainerRegion(
+            Control control,
+            int topInset,
+            int topCurveDepth,
+            int bottomRadius)
+        {
+            int w = control.Width;
+            int h = control.Height;
+
+            // The inverted corners deliberately use the same radius as the
+            // normal bottom corners. They are localized to the corners only;
+            // there is no large concave transition across the whole element.
+            int r = Math.Max(1, Math.Min(
+                bottomRadius,
+                Math.Min(topInset, topCurveDepth)));
+
+            var path = new GraphicsPath();
+            path.StartFigure();
+
+            // Flush with the screen edge.
+            path.AddLine(0, 0, w, 0);
+
+            // Top-right: one radius-sized concave quarter-circle.
+            path.AddBezier(
+                w, 0,
+                w - r * 0.5523f, 0,
+                w - r, r * 0.4477f,
+                w - r, r);
+
+            // Right wall.
+            path.AddLine(w - r, r, w - r, h - r);
+
+            // Normal bottom-right rounded corner.
+            var bottomRight = new Rectangle(
+                w - r * 2,
+                h - r * 2,
+                r * 2,
+                r * 2);
+            path.AddArc(bottomRight, 0, 90);
+
+            // Bottom edge.
+            path.AddLine(w - r, h, r, h);
+
+            // Normal bottom-left rounded corner.
+            var bottomLeft = new Rectangle(
+                0,
+                h - r * 2,
+                r * 2,
+                r * 2);
+            path.AddArc(bottomLeft, 90, 90);
+
+            // Left wall.
+            path.AddLine(r, h - r, r, r);
+
+            // Top-left: same radius, mirrored and inverted.
+            path.AddBezier(
+                r, r,
+                r, r * 0.4477f,
+                r * 0.5523f, 0,
+                0, 0);
+
+            path.CloseFigure();
+
+            var oldRegion = control.Region;
+            control.Region = new Region(path);
+            oldRegion?.Dispose();
+            path.Dispose();
+        }
+
+        /// <summary>
+        /// Shape for a small inner notch/header: top edge flush with its
+        /// parent and only its bottom corners rounded.
+        /// </summary>
+        public static void ApplyTopAnchoredRegion(Control control, int radius)
+        {
+            int w = control.Width;
+            int h = control.Height;
+            int r = Math.Min(radius, h / 2);
+
+            var path = new GraphicsPath();
+            path.StartFigure();
+            path.AddLine(0, 0, w, 0);
+            path.AddLine(w, 0, w, h - r);
+
+            var bottomRight = new Rectangle(w - r * 2, h - r * 2, r * 2, r * 2);
+            path.AddArc(bottomRight, 0, 90);
+
+            path.AddLine(w - r, h, r, h);
+
+            var bottomLeft = new Rectangle(0, h - r * 2, r * 2, r * 2);
+            path.AddArc(bottomLeft, 90, 90);
+
+            path.AddLine(0, h - r, 0, 0);
+            path.CloseFigure();
+
+            var oldRegion = control.Region;
+            control.Region = new Region(path);
+            oldRegion?.Dispose();
+            path.Dispose();
         }
 
         /// <summary>

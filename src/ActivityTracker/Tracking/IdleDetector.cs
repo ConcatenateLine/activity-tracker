@@ -83,7 +83,14 @@ namespace ActivityTracker.Tracking
                         c.Text, c.Timestamp, ActivityTracker.UI.ResumeNotification.ActivityKind.Copy))
                     .ToList();
 
-                var toast = new ActivityTracker.UI.ResumeNotification("Welcome back!", recentWork, recentNotes, recentCopies);
+                // Nothing to show at all - don't pop up a near-empty pill
+                // that just expands into a mostly blank card.
+                if (recentWork.Count == 0 && recentNotes.Count == 0 && recentCopies.Count == 0)
+                {
+                    return;
+                }
+
+                var toast = new ActivityTracker.UI.ResumeNotification(recentWork, recentNotes, recentCopies);
                 toast.ShowSlide();
             }
             catch (Exception ex)

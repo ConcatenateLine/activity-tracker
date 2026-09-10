@@ -8,10 +8,14 @@ using Timer = System.Windows.Forms.Timer;
 namespace ActivityTracker.UI
 {
     /// <summary>
-    /// A borderless, rounded, dark "toast" that slides down from the top of
-    /// the screen, holds for a few seconds, then slides back up and closes.
-    /// Shows last activity section with recent work, followed by two columns:
-    /// latest notes (left) and last clipboard copies truncated to 300 chars (right).
+    /// A borderless, top-center notch-style notification.
+    /// Lifecycle: the complete notch stack slides down from above the screen,
+    /// holds while visible (paused while hovered), then slides straight back
+    /// up and closes. There is no resize, morph, or expand/collapse animation.
+    ///
+    /// Content: a "Last activity" section (recent work items), then two
+    /// columns - latest notes (left) and last clipboard copies, click to
+    /// re-copy (right). Every section is conditional on having data.
     /// </summary>
     public class ResumeNotification : Form
     {
@@ -31,23 +35,44 @@ namespace ActivityTracker.UI
             }
         }
 
-        private const int CardWidth = 420;
-        private const int TopMargin = 14;      // final resting distance from top of screen
-        private const int SlideStepPx = 10;
-        private const int SlideIntervalMs = 12;
+        // --- Shape / sizing ---
+        private const int ExpandedWidth = 560;
+        private const int MaxExpandedRadius = 20;
+        // Large inward/concave top corners, matching the screen-attached
+        // notch silhouette from the reference.
+        private const int NotchTopInset = 20;
+        private const int NotchTopCurveDepth = 20;
+        private const int TopRestMargin = 0;
+
+        // Notch stack geometry. The top bar and each content card are separate
+        // surfaces, with the dark background visible in the gaps between them.
+        private const int NotchBarWidth = 390;
+        private const int NotchBarHeight = 42;
+        private const int CardGap = 8;
+        private const int OuterPadding = 10;
+        private const int CardPadding = 12;
+        private const int CardRadius = 14;
+        private const int ContainerBorderWidth = 1;
+
+        // --- Animation timing ---
+        private const int AnimIntervalMs = 10;
+        private const int AnimStepPx = 14;
         private const int HoldDurationMs = 3500;
-        private const int MaxContentChars = 70; // window titles run longer than note text
-        private const int MaxCopyChars = 300; // truncate copy text to 300 characters
-        private const int MaxRows = 3;
 
-        private Timer? _slideTimer;
-        private Timer? _holdTimer;
+        private const int MaxCopyChars = 300;
+        private const int CloseGlyphRightMargin = 20;
+
+        private Timer? _phaseTimer;
         private bool _isClosing = false;
-        private int _targetTop;
-        private int _startTop;
         private bool _isHovering = false;
+        private bool _isHoldPhaseActive = false;
+        private int _restTop;
+        private int _expandedHeight;
+        private Rectangle _workArea;
 
-        public ResumeNotification(string title, IReadOnlyList<ActivityItem> work,
+        private readonly List<Control> _expandedControls = new();
+
+        public ResumeNotification(IReadOnlyList<ActivityItem> work,
             IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
         {
             this.FormBorderStyle = FormBorderStyle.None;
@@ -56,257 +81,293 @@ namespace ActivityTracker.UI
             this.ShowInTaskbar = false;
             this.BackColor = UiStyle.Background;
             this.DoubleBuffered = true;
-            this.Width = CardWidth;
 
-            BuildContent(title, work, notes, copies);
+            this.Width = ExpandedWidth;
+            BuildExpandedContent(work, notes, copies); // fixed notch layout; content is visible for slide animation
 
-            this.Resize += (s, e) => UiStyle.ApplyRoundedRegion(this);
-
-            // Add hover detection to pause auto-close
+            // Hover pauses only the hold timer. Entrance and exit remain simple
+            // vertical slides; the notification never resizes or morphs.
             this.MouseEnter += (s, e) =>
             {
                 _isHovering = true;
-                _holdTimer?.Stop();
+                if (_isHoldPhaseActive) _phaseTimer?.Stop();
             };
 
             this.MouseLeave += (s, e) =>
             {
                 _isHovering = false;
-                // Restart the hold timer when mouse leaves
-                if (!_isClosing)
-                {
-                    StartHoldTimer();
-                }
+                if (_isHoldPhaseActive && !_isClosing) StartHold();
             };
 
             this.FormClosed += (s, e) =>
             {
-                _slideTimer?.Stop();
-                _slideTimer?.Dispose();
-                _slideTimer = null;
-
-                _holdTimer?.Stop();
-                _holdTimer?.Dispose();
-                _holdTimer = null;
+                _phaseTimer?.Stop();
+                _phaseTimer?.Dispose();
+                _phaseTimer = null;
 
                 this.Region?.Dispose();
             };
         }
 
-        private void BuildContent(string title, IReadOnlyList<ActivityItem> work,
+        private void BuildExpandedContent(IReadOnlyList<ActivityItem> work,
             IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
         {
-            const int paddingX = 18;
-            const int paddingTop = 12;
-            const int headerRowHeight = 30;
-            const int columnGap = 10;
+            // Fixed notch layout: the top bar sits in the screen-attached
+            // notch, while all inner cards are constrained to the narrower
+            // content corridor created by the concave top corners. This is
+            // important: the outer Region clips anything outside that corridor.
+            int y = 0;
 
-            int y = paddingTop; 
+            int contentX = NotchTopInset + OuterPadding;
+            int contentWidth = ExpandedWidth - (NotchTopInset * 2) - (OuterPadding * 2);
 
-            var closeGlyph = UiStyle.CreateCloseGlyph(() => CloseWithSlideUp());
-            closeGlyph.Location = new Point(CardWidth - 20 - closeGlyph.Width, y - 4);
+            // Keep the header centered inside the same visible corridor.
+            int barWidth = Math.Min(NotchBarWidth, ExpandedWidth - NotchTopInset * 2);
+            int barX = (ExpandedWidth - barWidth) / 2;
 
-            this.Controls.Add(closeGlyph);
+            var notchBar = new Panel
+            {
+                Location = new Point(barX, y),
+                Size = new Size(barWidth, NotchBarHeight),
+                BackColor = UiStyle.NotchBar,
+                Visible = true
+            };
+            UiStyle.ApplyTopAnchoredRegion(notchBar, NotchBarHeight / 2);
+            this.Controls.Add(notchBar);
+            _expandedControls.Add(notchBar);
 
-            y += (headerRowHeight -2) / 2;
+            var icon = new PictureBox
+            {
+                Image = IconGenerator.CreateActivityIcon(),
+                Size = new Size(18, 18),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Location = new Point(12, 12),
+                BackColor = UiStyle.NotchBar
+            };
+            notchBar.Controls.Add(icon);
 
-            // Divider under the header
-            y = AddDividerWithLimit(y, paddingX, paddingX + 24);
-            y += 8;
+            var title = new Label
+            {
+                Text = "Resume",
+                Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
+                ForeColor = UiStyle.TextPrimary,
+                Location = new Point(38, 0),
+                Size = new Size(150, NotchBarHeight),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = UiStyle.NotchBar
+            };
+            notchBar.Controls.Add(title);
 
-            // --- Last activity section ---
+            var closeGlyph = UiStyle.CreateCloseGlyph(() => Dismiss());
+            closeGlyph.Size = new Size(28, 28);
+            closeGlyph.Location = new Point(barWidth - 34, 7);
+            notchBar.Controls.Add(closeGlyph);
+
+            y = NotchBarHeight + CardGap;
+
             if (work.Count > 0)
             {
-                var activityLabel = new Label
-                {
-                    Text = "Last activity:",
-                    Font = new Font("Segoe UI", 8, FontStyle.Bold),
-                    ForeColor = UiStyle.TextSecondary,
-                    Location = new Point(paddingX, y),
-                    Size = new Size(CardWidth - paddingX * 2, 16),
-                    TextAlign = ContentAlignment.MiddleLeft
-                };
-                this.Controls.Add(activityLabel);
-                y += 18;
+                int height = 38 + Math.Min(3, work.Count) * 22 + CardPadding;
+                var card = CreateCard(new Rectangle(
+                    contentX, y, contentWidth, height));
+                AddCardHeader(card, "Last activity");
 
-                // Show work items in format: "recent work on Devin - TrayApp - Devin - ResumeNotification.cs"
+                int itemY = 34;
                 foreach (var workItem in work.Take(3))
                 {
-                    var workLabel = new Label
-                    {
-                        Text = $"recent work on {workItem.Text}",
-                        Font = new Font("Segoe UI", 9),
-                        ForeColor = UiStyle.TextPrimary,
-                        Location = new Point(paddingX, y),
-                        Size = new Size(CardWidth - paddingX * 2, 18),
-                        TextAlign = ContentAlignment.MiddleLeft,
-                        AutoEllipsis = true
-                    };
-                    this.Controls.Add(workLabel);
-                    y += 18;
+                    var label = CreateCardLabel(
+                        $"Recent work on {workItem.Text}",
+                        new Point(CardPadding, itemY),
+                        new Size(card.Width - CardPadding * 2, 20),
+                        9f);
+                    card.Controls.Add(label);
+                    itemY += 22;
                 }
-                y += 6;
+
+                this.Controls.Add(card);
+                _expandedControls.Add(card);
+                y += height + CardGap;
             }
 
-            // Divider before columns
-            y = AddDivider(y, paddingX);
-            y += 8;
+            bool hasNotes = notes.Count > 0;
+            bool hasCopies = copies.Count > 0;
 
-            // --- Two columns: Notes (left) and Copies (right) ---
-            int contentWidth = CardWidth - paddingX * 2;
-            int leftColumnWidth = (contentWidth - columnGap) / 2;
-            int rightColumnWidth = contentWidth - leftColumnWidth - columnGap;
-
-            // Calculate max height needed for both columns
-            int leftColumnHeight = 0;
-            int rightColumnHeight = 0;
-
-            // Left column: Notes
-            if (notes.Count > 0)
+            if (hasNotes || hasCopies)
             {
-                var notesHeader = new Label
-                {
-                    Text = "Latest notes:",
-                    Font = new Font("Segoe UI", 8, FontStyle.Bold),
-                    ForeColor = UiStyle.TextSecondary,
-                    Location = new Point(paddingX, y),
-                    Size = new Size(leftColumnWidth, 16),
-                    TextAlign = ContentAlignment.MiddleLeft
-                };
-                this.Controls.Add(notesHeader);
-                leftColumnHeight += 18;
+                int availableWidth = contentWidth;
+                int columnWidth = hasNotes && hasCopies
+                    ? (availableWidth - CardGap) / 2
+                    : availableWidth;
 
-                int noteY = y + 18;
-                foreach (var note in notes.Take(5))
+                int notesHeight = hasNotes
+                    ? 38 + Math.Min(5, notes.Count) * 20 + CardPadding
+                    : 0;
+                int copiesHeight = hasCopies
+                    ? 38 + Math.Min(5, copies.Count) * 32 + CardPadding
+                    : 0;
+                int cardHeight = Math.Max(notesHeight, copiesHeight);
+
+                if (hasNotes)
                 {
-                    var noteLabel = new Label
+                    var notesCard = CreateCard(new Rectangle(
+                        contentX, y, columnWidth, cardHeight));
+                    AddCardHeader(notesCard, "Latest notes");
+
+                    int noteY = 34;
+                    foreach (var note in notes.Take(5))
                     {
-                        Text = $"• {Truncate(note.Text, 50)}",
-                        Font = new Font("Segoe UI", 8.5f),
-                        ForeColor = UiStyle.TextPrimary,
-                        Location = new Point(paddingX, noteY),
-                        Size = new Size(leftColumnWidth, 16),
-                        TextAlign = ContentAlignment.MiddleLeft,
-                        AutoEllipsis = true
-                    };
-                    this.Controls.Add(noteLabel);
-                    noteY += 16;
-                    leftColumnHeight += 16;
+                        var label = CreateCardLabel(
+                            $"• {Truncate(note.Text, 52)}",
+                            new Point(CardPadding, noteY),
+                            new Size(columnWidth - CardPadding * 2, 18),
+                            8.5f);
+                        notesCard.Controls.Add(label);
+                        noteY += 20;
+                    }
+
+                    this.Controls.Add(notesCard);
+                    _expandedControls.Add(notesCard);
                 }
+
+                if (hasCopies)
+                {
+                    int rightX = contentX + columnWidth + CardGap;
+                    var copiesCard = CreateCard(new Rectangle(
+                        rightX, y, columnWidth, cardHeight));
+                    AddCardHeader(copiesCard, "Last copies");
+
+                    int copyY = 34;
+                    foreach (var copy in copies.Take(5))
+                    {
+                        var copyPanel = new Panel
+                        {
+                            Location = new Point(CardPadding, copyY),
+                            Size = new Size(columnWidth - CardPadding * 2, 28),
+                            BackColor = UiStyle.CopyBackground,
+                            Cursor = Cursors.Hand
+                        };
+                        UiStyle.ApplyRoundedRegion(copyPanel, 8);
+
+                        var copyLabel = new Label
+                        {
+                            Text = Truncate(copy.Text, MaxCopyChars),
+                            Font = new Font("Segoe UI", 8.5f),
+                            ForeColor = UiStyle.TextPrimary,
+                            Location = new Point(8, 0),
+                            Size = new Size(copyPanel.Width - 16, copyPanel.Height),
+                            TextAlign = ContentAlignment.MiddleLeft,
+                            AutoEllipsis = true,
+                            Cursor = Cursors.Hand,
+                            BackColor = UiStyle.CopyBackground
+                        };
+
+                        copyPanel.Controls.Add(copyLabel);
+                        copyPanel.Click += (s, e) => CopyToClipboard(copy.Text, copyLabel);
+                        copyLabel.Click += (s, e) => CopyToClipboard(copy.Text, copyLabel);
+
+                        EventHandler enter = (s, e) =>
+                        {
+                            copyPanel.BackColor = UiStyle.HoverBackground;
+                            copyLabel.BackColor = UiStyle.HoverBackground;
+                            copyLabel.ForeColor = UiStyle.HoverText;
+                        };
+                        EventHandler leave = (s, e) =>
+                        {
+                            copyPanel.BackColor = UiStyle.CopyBackground;
+                            copyLabel.BackColor = UiStyle.CopyBackground;
+                            copyLabel.ForeColor = UiStyle.TextPrimary;
+                        };
+
+                        copyPanel.MouseEnter += enter;
+                        copyPanel.MouseLeave += leave;
+                        copyLabel.MouseEnter += enter;
+                        copyLabel.MouseLeave += leave;
+
+                        copiesCard.Controls.Add(copyPanel);
+                        copyY += 32;
+                    }
+
+                    this.Controls.Add(copiesCard);
+                    _expandedControls.Add(copiesCard);
+                }
+
+                y += cardHeight + CardGap;
             }
 
-            // Right column: Copies
-            if (copies.Count > 0)
+            if (!hasNotes && !hasCopies && work.Count == 0)
             {
-                var copiesHeader = new Label
+                var emptyCard = CreateCard(new Rectangle(
+                    contentX, y, contentWidth, 58));
+                var emptyLabel = new Label
                 {
-                    Text = "Last copies:",
-                    Font = new Font("Segoe UI", 8, FontStyle.Bold),
+                    Text = "No recent activity to show.",
+                    Font = new Font("Segoe UI", 9),
                     ForeColor = UiStyle.TextSecondary,
-                    Location = new Point(paddingX + leftColumnWidth + columnGap, y),
-                    Size = new Size(rightColumnWidth, 16),
-                    TextAlign = ContentAlignment.MiddleLeft
+                    Location = new Point(CardPadding, 0),
+                    Size = new Size(emptyCard.Width - CardPadding * 2, emptyCard.Height),
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    BackColor = UiStyle.CardBackground
                 };
-                this.Controls.Add(copiesHeader);
-                rightColumnHeight += 18;
-
-                int copyY = y + 18;
-                foreach (var copy in copies.Take(5))
-                {
-                    var copyPanel = new Panel
-                    {
-                        Location = new Point(paddingX + leftColumnWidth + columnGap, copyY),
-                        Size = new Size(rightColumnWidth, 26), // Increased height for better click area
-                        BackColor = Color.FromArgb(40, 40, 40), // Slightly darker than background
-                        Cursor = Cursors.Hand,
-                        Margin = new Padding(0, 2, 0, 2) // Increased spacing
-                    };
-
-                    var copyLabel = new Label
-                    {
-                        Text = Truncate(copy.Text, MaxCopyChars),
-                        Font = new Font("Segoe UI", 8.5f),
-                        ForeColor = UiStyle.TextPrimary,
-                        Location = new Point(4, 4), // Better padding within panel
-                        Size = new Size(rightColumnWidth - 8, 24), // 2 rows of text with padding
-                        TextAlign = ContentAlignment.MiddleLeft,
-                        AutoEllipsis = true,
-                        Cursor = Cursors.Hand,
-                        BackColor = Color.Transparent
-                    };
-
-                    copyPanel.Controls.Add(copyLabel);
-                    
-                    // Handle both panel and label events
-                    copyPanel.Click += (s, e) => CopyToClipboard(copy.Text);
-                    copyLabel.Click += (s, e) => CopyToClipboard(copy.Text);
-
-                    // Panel hover effects
-                    copyPanel.MouseEnter += (s, e) =>
-                    {
-                        copyPanel.BackColor = UiStyle.HoverBackground;
-                        copyLabel.ForeColor = Color.White;
-                        copyPanel.BorderStyle = BorderStyle.FixedSingle;
-                    };
-
-                    copyPanel.MouseLeave += (s, e) =>
-                    {
-                        copyPanel.BackColor = Color.FromArgb(40, 40, 40);
-                        copyLabel.ForeColor = UiStyle.TextPrimary;
-                        copyPanel.BorderStyle = BorderStyle.None;
-                    };
-
-                    // Label hover effects (to handle when hovering over text)
-                    copyLabel.MouseEnter += (s, e) =>
-                    {
-                        copyPanel.BackColor = UiStyle.HoverBackground;
-                        copyLabel.ForeColor = Color.White;
-                        copyPanel.BorderStyle = BorderStyle.FixedSingle;
-                    };
-
-                    copyLabel.MouseLeave += (s, e) =>
-                    {
-                        copyPanel.BackColor = Color.FromArgb(40, 40, 40);
-                        copyLabel.ForeColor = UiStyle.TextPrimary;
-                        copyPanel.BorderStyle = BorderStyle.None;
-                    };
-
-                    this.Controls.Add(copyPanel);
-                    copyY += 28; // 24 + 4 for spacing
-                    rightColumnHeight += 28;
-                }
+                emptyCard.Controls.Add(emptyLabel);
+                this.Controls.Add(emptyCard);
+                _expandedControls.Add(emptyCard);
+                y += emptyCard.Height + CardGap;
             }
 
-            // Add height of the taller column
-            y += Math.Max(leftColumnHeight, rightColumnHeight);
-
-            this.Height = y + 14;
+            _expandedHeight = y + OuterPadding;
         }
 
-
-
-        private int AddDivider(int y, int paddingX)
+        private Panel CreateCard(Rectangle bounds)
         {
-            var divider = new Panel
+            var card = new Panel
             {
-                Location = new Point(paddingX, y),
-                Size = new Size(CardWidth - paddingX * 2, 1),
-                BackColor = UiStyle.Divider
+                Location = bounds.Location,
+                Size = bounds.Size,
+                BackColor = UiStyle.CardBackground,
+                Visible = true
             };
-            this.Controls.Add(divider);
-            return y + 1;
+
+            UiStyle.ApplyRoundedRegion(card, CardRadius);
+            card.Paint += (s, e) =>
+            {
+                using var pen = new Pen(UiStyle.ContainerBorder, ContainerBorderWidth);
+                using var path = UiStyle.RoundedRectPath(
+                    new Rectangle(0, 0, card.Width - 1, card.Height - 1), CardRadius);
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                e.Graphics.DrawPath(pen, path);
+            };
+
+            return card;
         }
 
-        private int AddDividerWithLimit(int y, int paddingX, int end)
+        private void AddCardHeader(Panel card, string text)
         {
-            var divider = new Panel
+            var header = new Label
             {
-                Location = new Point(paddingX, y),
-                Size = new Size(CardWidth - end * 2, 1),
-                BackColor = UiStyle.Divider
+                Text = text,
+                Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold),
+                ForeColor = UiStyle.TextSecondary,
+                Location = new Point(CardPadding, 8),
+                Size = new Size(card.Width - CardPadding * 2, 20),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = UiStyle.CardBackground
             };
-            this.Controls.Add(divider);
-            return y + 1;
+            card.Controls.Add(header);
+        }
+
+        private Label CreateCardLabel(string text, Point location, Size size, float fontSize)
+        {
+            return new Label
+            {
+                Text = text,
+                Font = new Font("Segoe UI", fontSize),
+                ForeColor = UiStyle.TextPrimary,
+                Location = location,
+                Size = size,
+                TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true,
+                BackColor = UiStyle.CardBackground
+            };
         }
 
         private static string Truncate(string text, int maxChars)
@@ -315,17 +376,23 @@ namespace ActivityTracker.UI
             return text.Substring(0, maxChars - 1) + "…";
         }
 
-        private void CopyToClipboard(string text)
+        private void CopyToClipboard(string text, Label sourceLabel)
         {
             try
             {
                 Clipboard.SetText(text);
-                
-                // Visual feedback - temporarily change the cursor
-                this.Cursor = Cursors.Default;
-                
-                // Optional: Show a brief tooltip or change color to indicate success
-                // For now, the clipboard operation is silent but successful
+
+                var originalText = sourceLabel.Text;
+                sourceLabel.Text = "Copied to clipboard!";
+
+                var revertTimer = new Timer { Interval = 900 };
+                revertTimer.Tick += (s, e) =>
+                {
+                    revertTimer.Stop();
+                    revertTimer.Dispose();
+                    if (!sourceLabel.IsDisposed) sourceLabel.Text = originalText;
+                };
+                revertTimer.Start();
             }
             catch (Exception ex)
             {
@@ -333,96 +400,123 @@ namespace ActivityTracker.UI
             }
         }
 
-        /// <summary>
-        /// Positions the toast off-screen above the work area, shows it,
-        /// then animates it sliding down into view, holding, and sliding
-        /// back up before closing itself.
-        /// </summary>
+        // --- Fixed-size slide animation ---
+
+        private void ApplyFrame()
+        {
+            this.Width = ExpandedWidth;
+            this.Height = _expandedHeight;
+            this.Left = _workArea.Left + (_workArea.Width - this.Width) / 2;
+            this.Top = _restTop;
+            UiStyle.ApplyNotchContainerRegion(this, NotchTopInset, NotchTopCurveDepth, MaxExpandedRadius);
+        }
+
+        // The complete notch is rendered at its final size. Only its vertical
+        // position changes, producing the clean slide-down / slide-out motion.
         public void ShowSlide()
         {
-            var workArea = Screen.PrimaryScreen.WorkingArea;
+            _workArea = Screen.PrimaryScreen.WorkingArea;
+            _restTop = _workArea.Top + TopRestMargin;
 
-            this.Left = workArea.Left + (workArea.Width - this.Width) / 2;
-            _targetTop = workArea.Top + TopMargin;
-            _startTop = workArea.Top - this.Height; // fully off-screen above
+            ApplyFrame();
+            foreach (var control in _expandedControls)
+                control.Visible = true;
 
-            this.Top = _startTop;
-            UiStyle.ApplyRoundedRegion(this);
-
+            this.Top = _workArea.Top - this.Height;
             base.Show();
-
-            _slideTimer = new Timer { Interval = SlideIntervalMs };
-            _slideTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed) { _slideTimer?.Stop(); return; }
-
-                int newTop = Math.Min(_targetTop, this.Top + SlideStepPx);
-                this.Top = newTop;
-
-                if (newTop >= _targetTop)
-                {
-                    _slideTimer?.Stop();
-                    StartHoldTimer();
-                }
-            };
-            _slideTimer.Start();
+            StartSlideDown();
         }
 
-        private void StartHoldTimer()
+        private void StartSlideDown()
         {
-            _holdTimer?.Stop();
-            _holdTimer?.Dispose();
-            
-            _holdTimer = new Timer { Interval = HoldDurationMs };
-            _holdTimer.Tick += (s, e) =>
+            _phaseTimer?.Stop();
+            _phaseTimer?.Dispose();
+
+            _phaseTimer = new Timer { Interval = AnimIntervalMs };
+            _phaseTimer.Tick += (s, e) =>
             {
-                if (this.IsDisposed) { _holdTimer?.Stop(); return; }
+                if (this.IsDisposed) { _phaseTimer?.Stop(); return; }
 
-                // Don't auto-close if user is hovering
-                if (_isHovering)
+                int newTop = Math.Min(_restTop, this.Top + AnimStepPx);
+                this.Top = newTop;
+
+                if (newTop >= _restTop)
                 {
-                    return;
+                    _phaseTimer?.Stop();
+                    _phaseTimer?.Dispose();
+                    _phaseTimer = null;
+                    StartHold();
                 }
-
-                _holdTimer?.Stop();
-                CloseWithSlideUp();
             };
-            _holdTimer.Start();
+            _phaseTimer.Start();
+        }
+
+        private void StartHold()
+        {
+            _isHoldPhaseActive = true;
+
+            _phaseTimer?.Stop();
+            _phaseTimer?.Dispose();
+
+            _phaseTimer = new Timer { Interval = HoldDurationMs };
+            _phaseTimer.Tick += (s, e) =>
+            {
+                if (this.IsDisposed) { _phaseTimer?.Stop(); return; }
+                if (_isHovering) return;
+
+                _phaseTimer?.Stop();
+                _isHoldPhaseActive = false;
+                SlideOut();
+            };
+            _phaseTimer.Start();
+        }
+
+        private void SlideOut()
+        {
+            _phaseTimer?.Stop();
+            _phaseTimer?.Dispose();
+
+            int offscreenTop = _workArea.Top - this.Height;
+            _phaseTimer = new Timer { Interval = AnimIntervalMs };
+            _phaseTimer.Tick += (s, e) =>
+            {
+                if (this.IsDisposed) { _phaseTimer?.Stop(); return; }
+
+                int newTop = Math.Max(offscreenTop, this.Top - AnimStepPx);
+                this.Top = newTop;
+
+                if (newTop <= offscreenTop)
+                {
+                    _phaseTimer?.Stop();
+                    _phaseTimer?.Dispose();
+                    _phaseTimer = null;
+                    this.Close();
+                }
+            };
+            _phaseTimer.Start();
         }
 
         /// <summary>
-        /// Slides the toast back up off-screen, then closes it. Safe to call
-        /// even mid-slide-down or mid-hold (e.g. the user dismisses it early
-        /// via the close glyph).
+        /// Dismisses the notification early (close glyph) by starting the
+        /// same slide-out animation used after the normal hold period.
         /// </summary>
-        public void CloseWithSlideUp(Action? onClosed = null)
+        public void Dismiss()
         {
-            if (_isClosing)
+            if (_isClosing) return;
+            _isClosing = true;
+            _isHoldPhaseActive = false;
+
+            _phaseTimer?.Stop();
+            _phaseTimer?.Dispose();
+            _phaseTimer = null;
+
+            if (!IsHandleCreated)
             {
-                onClosed?.Invoke();
+                Close();
                 return;
             }
-            _isClosing = true;
 
-            _slideTimer?.Stop();
-            _holdTimer?.Stop();
-
-            _slideTimer = new Timer { Interval = SlideIntervalMs };
-            _slideTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed) { _slideTimer?.Stop(); return; }
-
-                int newTop = Math.Max(_startTop, this.Top - SlideStepPx);
-                this.Top = newTop;
-
-                if (newTop <= _startTop)
-                {
-                    _slideTimer?.Stop();
-                    this.Close();        // triggers FormClosed cleanup above
-                    onClosed?.Invoke();
-                }
-            };
-            _slideTimer.Start();
+            SlideOut();
         }
     }
 }
