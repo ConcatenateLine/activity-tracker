@@ -30,10 +30,61 @@ namespace ActivityTracker.UI
 
         public string NoteText { get; private set; } = string.Empty;
 
+        // == Singleton pattern for NoteDialog ==
+        private static NoteDialog? _currentInstance;
+
+        public static void ShowSingle(
+            SQLiteDatabase database,
+            IWin32Window? owner = null,
+            NotifyIcon? trayIcon = null)
+        {
+            if (_currentInstance is { IsDisposed: false })
+            {
+                if (_currentInstance.WindowState == FormWindowState.Minimized)
+                    _currentInstance.WindowState = FormWindowState.Normal;
+
+                _currentInstance.Activate();
+                _currentInstance.BringToFront();
+                return;
+            }
+
+            _currentInstance = new NoteDialog(database);
+
+            try
+            {
+                var result = owner != null
+                    ? _currentInstance.ShowDialog(owner)
+                    : _currentInstance.ShowDialog();
+
+                if (result == DialogResult.OK)
+                {
+                    trayIcon?.ShowBalloonTip(
+                        1000,
+                        "Note",
+                        "Note saved successfully",
+                        ToolTipIcon.Info);
+                }
+            }
+            finally
+            {
+                // ShowDialog blocks until closed, so by the time we get here
+                // the window is already gone — this is a safety net in case
+                // FormClosed didn't already clear it.
+                _currentInstance = null;
+            }
+        }
+
         public NoteDialog(SQLiteDatabase database)
         {
             _database = database;
             InitializeComponent();
+
+            FormClosed += (s, e) =>   // subscription #1
+            {
+                Region?.Dispose();
+                if (_currentInstance == this)
+                    _currentInstance = null;
+            };
         }
 
         private void InitializeComponent()
@@ -229,11 +280,6 @@ namespace ActivityTracker.UI
             };
 
             UiStyle.CloseOnEscape(this, CloseDialog);
-
-            FormClosed += (s, e) =>
-            {
-                Region?.Dispose();
-            };
 
             ResumeLayout(false);
         }

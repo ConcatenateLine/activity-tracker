@@ -94,6 +94,32 @@ namespace ActivityTracker.UI
 
         private readonly List<Control> _expandedControls = new();
 
+        // == Singleton pattern for ResumeNotification ==
+        private static ResumeNotification? _currentInstance;
+
+        public static void ShowSingle(IReadOnlyList<ActivityItem> work,
+            IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
+        {
+            if (_currentInstance is { IsDisposed: false })
+            {
+                // Bring it visually to the front WITHOUT activating it — this
+                // notification must never steal keyboard focus (see constructor).
+                SetWindowPos(
+                    _currentInstance.Handle,
+                    HWND_TOPMOST,
+                    _currentInstance.Left,
+                    _currentInstance.Top,
+                    _currentInstance.Width,
+                    _currentInstance.Height,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW);
+
+                return;
+            }
+
+            _currentInstance = new ResumeNotification(work, notes, copies);
+            _currentInstance.ShowSlide();
+        }
+
         public ResumeNotification(IReadOnlyList<ActivityItem> work,
             IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
         {
@@ -133,6 +159,8 @@ namespace ActivityTracker.UI
                 _phaseTimer = null;
 
                 this.Region?.Dispose();
+                if (_currentInstance == this)
+                    _currentInstance = null;
             };
         }
 

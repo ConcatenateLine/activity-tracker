@@ -110,17 +110,12 @@ namespace ActivityTracker
 
         private void ShowResumeWindow()
         {
-            var resumeWindow = new ResumeWindow(_database);
-            resumeWindow.ShowDialog();
+            ResumeWindow.ShowSingle(_database);
         }
 
         private void ShowNoteDialog()
         {
-            var noteDialog = new NoteDialog(_database);
-            if (noteDialog.ShowDialog() == DialogResult.OK)
-            {
-                _trayIcon?.ShowBalloonTip(2000, "Noted", noteDialog.NoteText, ToolTipIcon.Info);
-            }
+            NoteDialog.ShowSingle(_database, null, _trayIcon);
         }
 
         protected override void ExitThreadCore()

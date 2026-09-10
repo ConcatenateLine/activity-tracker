@@ -75,12 +75,40 @@ namespace ActivityTracker.UI
 
         private TabKind _activeTab = TabKind.Activities;
 
+        // == Singleton pattern for ResumeWindow ==
+        private static ResumeWindow? _currentInstance;
+
+        public static void ShowSingle(SQLiteDatabase database)
+        {
+            if (_currentInstance is { IsDisposed: false })
+            {
+                if (_currentInstance.WindowState == FormWindowState.Minimized)
+                    _currentInstance.WindowState = FormWindowState.Normal;
+
+                _currentInstance.Activate();
+                _currentInstance.BringToFront();
+                return;
+            }
+
+            _currentInstance = new ResumeWindow(database);
+            _currentInstance.Show();
+        }
+
         public ResumeWindow(SQLiteDatabase database)
         {
             _database = database;
             InitializeComponent();
             LoadResumeData();
             SelectTab(TabKind.Activities);
+
+            FormClosed += (s, e) =>
+            {
+                Region?.Dispose();
+                _copyFeedbackTimer?.Dispose();
+
+                if (_currentInstance == this)
+                    _currentInstance = null;
+            };
         }
 
 

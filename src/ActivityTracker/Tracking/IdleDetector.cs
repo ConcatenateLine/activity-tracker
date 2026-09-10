@@ -13,8 +13,8 @@ namespace ActivityTracker.Tracking
         private readonly NotifyIcon _trayIcon;
         private Timer? _timer;
         private bool _wasIdle = false;
-        private const int PollIntervalMs = 100; // 3 seconds
-        private const double IdleThresholdMinutes = 0.1; // 3 minutes
+        private const int PollIntervalMs = 3000; // 3 seconds
+        private const double IdleThresholdMinutes = 3; // 3 minutes
 
         public IdleDetector(SQLiteDatabase database, NotifyIcon trayIcon)
         {
@@ -90,8 +90,7 @@ namespace ActivityTracker.Tracking
                     return;
                 }
 
-                var toast = new ActivityTracker.UI.ResumeNotification(recentWork, recentNotes, recentCopies);
-                toast.ShowSlide();
+                ActivityTracker.UI.ResumeNotification.ShowSingle(recentWork, recentNotes, recentCopies);
             }
             catch (Exception ex)
             {

@@ -12,9 +12,6 @@ namespace ActivityTracker.UI
             using var graphics = Graphics.FromImage(bitmap);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
-            // Background - light gray
-            graphics.Clear(Color.FromArgb(240, 240, 240));
-
             // Draw a stylized clock/activity symbol in professional blue
             using var pen = new Pen(Color.FromArgb(0, 120, 212), 3);
             using var brush = new SolidBrush(Color.FromArgb(0, 120, 212));
