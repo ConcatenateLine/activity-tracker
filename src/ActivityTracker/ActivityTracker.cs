@@ -23,6 +23,7 @@ namespace ActivityTracker
 
         private readonly string _appDataPath;
         private readonly string _dbPath;
+        private readonly AppSettings _settings;
 
         public TrayApplicationContext()
         {
@@ -36,6 +37,7 @@ namespace ActivityTracker
 
             _dbPath = System.IO.Path.Combine(_appDataPath, "activity.db");
             _database = new SQLiteDatabase(_dbPath);
+            _settings = AppSettings.Load();
 
             // Call this once, e.g. in your app's startup (Program.cs / tray app init):
             SystemEvents.UserPreferenceChanged += (s, e) =>
@@ -83,6 +85,7 @@ namespace ActivityTracker
             contextMenu.Items.Add("Show Last Activity").Click += (s, e) => ShowResumeWindow();
             contextMenu.Items.Add("Add Note...").Click += (s, e) => ShowNoteDialog();
             contextMenu.Items.Add("-");
+            contextMenu.Items.Add("Settings...").Click += (s, e) => ShowSettings();
             contextMenu.Items.Add("Open Log Folder").Click += (s, e) => System.Diagnostics.Process.Start("explorer.exe", _appDataPath);
             contextMenu.Items.Add("Exit").Click += (s, e) => ExitThread();
 
@@ -113,8 +116,21 @@ namespace ActivityTracker
 
         private void SetupIdleDetection()
         {
-            _idleDetector = new IdleDetector(_database, _trayIcon);
+            _idleDetector = new IdleDetector(_database, _trayIcon, _settings);
             _idleDetector.Start();
+        }
+
+
+        private void ShowSettings()
+        {
+            using var settingsForm = new SettingsForm(_settings);
+
+            if (settingsForm.ShowDialog() == DialogResult.OK)
+            {
+                // IdleDetector reads the shared settings object on every poll, so the
+                // new threshold takes effect without restarting the application.
+                _trayIcon.ShowBalloonTip(1500, "Activity Tracker", "Settings saved.", ToolTipIcon.Info);
+            }
         }
 
         private void ShowResumeWindow()

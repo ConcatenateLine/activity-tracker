@@ -14,12 +14,19 @@ namespace ActivityTracker.Tracking
         private Timer? _timer;
         private bool _wasIdle = false;
         private const int PollIntervalMs = 3000; // 3 seconds
-        private const double IdleThresholdMinutes = 3; // 3 minutes
+        private readonly AppSettings _settings;
+
 
         public IdleDetector(SQLiteDatabase database, NotifyIcon trayIcon)
+            : this(database, trayIcon, AppSettings.Load())
+        {
+        }
+        
+        public IdleDetector(SQLiteDatabase database, NotifyIcon trayIcon, AppSettings settings)
         {
             _database = database;
             _trayIcon = trayIcon;
+            _settings = settings;
         }
 
         public void Start()
@@ -43,7 +50,7 @@ namespace ActivityTracker.Tracking
                 // from the activity log - this is what actually tells us
                 // whether the user is at the machine right now.
                 var idleTime = Win32Interop.GetSystemIdleTime();
-                bool isIdleNow = idleTime.TotalMinutes >= IdleThresholdMinutes;
+                bool isIdleNow = idleTime.TotalMinutes >= _settings.IdleThresholdMinutes;
 
                 if (isIdleNow && !_wasIdle)
                 {

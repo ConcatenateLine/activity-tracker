@@ -18,6 +18,8 @@ namespace ActivityTracker
         private readonly string _appDataPath;
         private readonly string _dbPath;
 
+        private AppSettings? _settings;
+
         public MainForm()
         {
             _appDataPath = Path.Combine(
@@ -35,6 +37,8 @@ namespace ActivityTracker
 
             // Run migration if JSONL files exist
             RunMigration();
+
+            _settings = AppSettings.Load();
 
             InitializeComponent();
             SetupTrayIcon();
@@ -122,7 +126,7 @@ namespace ActivityTracker
 
         private void SetupIdleDetection()
         {
-            _idleDetector = new IdleDetector(_database, _trayIcon);
+            _idleDetector = new IdleDetector(_database, _trayIcon, _settings);
             _idleDetector.Start();
         }
 
