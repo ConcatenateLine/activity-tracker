@@ -6,6 +6,8 @@ namespace ActivityTracker
 {
     public class SettingsForm : Form
     {
+        #nullable enable
+        
         private readonly NumericUpDown _idleThreshold;
         private readonly CheckBox _startWithWindows;
         private readonly Button _saveButton;

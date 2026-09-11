@@ -7,6 +7,7 @@ namespace ActivityTracker.UI
 {
     public class HotkeyOverlay : Form
     {
+        #nullable enable
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool SetWindowPos(
@@ -16,7 +17,6 @@ namespace ActivityTracker.UI
         private System.Windows.Forms.Timer? _fadeTimer;
         private System.Windows.Forms.Timer? _timeoutTimer;
 
-        private float _opacity = 1f;
         private bool _isClosing = false;
         private bool _isSlidingOut = false;
 

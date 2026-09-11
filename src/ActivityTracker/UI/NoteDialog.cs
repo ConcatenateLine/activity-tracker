@@ -17,6 +17,7 @@ namespace ActivityTracker.UI
     /// </summary>
     public class NoteDialog : Form
     {
+        #nullable enable
         private const int MaxNoteLength = 150;
         private const string PlaceholderText = "Type your thoughts...";
 
@@ -33,7 +34,6 @@ namespace ActivityTracker.UI
         private const int SendButtonHeight = 38;
 
         private readonly SQLiteDatabase _database;
-
         private TextBox? _textBox;
         private Label? _sendButton;
         private bool _placeholderActive = true;

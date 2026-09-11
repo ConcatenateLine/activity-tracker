@@ -8,6 +8,8 @@ namespace ActivityTracker.Tracking
 {
     public class ClipboardTracker : NativeWindow, IDisposable
     {
+        #nullable enable
+        
         private const int WM_CLIPBOARDUPDATE = 0x031D;
         private readonly SQLiteDatabase _database;
         private bool _disposed;

@@ -16,6 +16,7 @@ namespace ActivityTracker.UI
     /// </summary>
     internal static class UiStyle
     {
+        #nullable enable
         public static Color Background { get; private set; }
         public static Color BackgroundAlt { get; private set; }
         public static Color HoverBackground { get; private set; }

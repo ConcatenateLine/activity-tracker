@@ -12,12 +12,13 @@ namespace ActivityTracker
 {
     public class TrayApplicationContext : ApplicationContext
     {
-        private NotifyIcon _trayIcon;
-        private SQLiteDatabase _database;
-        private WindowTracker _windowTracker;
-        private ClipboardTracker _clipboardTracker;
-        private IdleDetector _idleDetector;
-        private HotkeyWindow _hotkeyWindow;
+        #nullable enable
+        private NotifyIcon? _trayIcon;
+        private SQLiteDatabase? _database;
+        private WindowTracker? _windowTracker;
+        private ClipboardTracker? _clipboardTracker;
+        private IdleDetector? _idleDetector;
+        private HotkeyWindow? _hotkeyWindow;
         private HotkeyOverlay? _overlay;
         private bool _listeningMode = false;
 
@@ -98,17 +99,19 @@ namespace ActivityTracker
 
         private void SetupWindowTracking()
         {
+            if (_database == null) return;
             _windowTracker = new WindowTracker(_database);
             _windowTracker.Start();
         }
 
         private void SetupClipboardTracking()
         {
+            if (_database == null) return;
             try
             {
                 _clipboardTracker = new ClipboardTracker(_database);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 throw;
             }
@@ -116,6 +119,7 @@ namespace ActivityTracker
 
         private void SetupIdleDetection()
         {
+            if (_database == null || _trayIcon == null || _settings == null) return;
             _idleDetector = new IdleDetector(_database, _trayIcon, _settings);
             _idleDetector.Start();
         }
@@ -123,6 +127,7 @@ namespace ActivityTracker
 
         private void ShowSettings()
         {
+            if (_settings == null || _trayIcon == null) return;
             using var settingsForm = new SettingsForm(_settings);
 
             if (settingsForm.ShowDialog() == DialogResult.OK)
@@ -135,19 +140,24 @@ namespace ActivityTracker
 
         private void ShowResumeWindow()
         {
+            if (_database == null) return;
             ResumeWindow.ShowSingle(_database);
         }
 
         private void ShowNoteDialog()
         {
+            if (_database == null || _trayIcon == null) return;
             NoteDialog.ShowSingle(_database, null, _trayIcon);
         }
 
         protected override void ExitThreadCore()
         {
-            HotkeyManager.UnregisterHotKey(_hotkeyWindow.Handle, 1);
-            HotkeyManager.UnregisterHotKey(_hotkeyWindow.Handle, 2);
-            _hotkeyWindow.Dispose();
+            if (_hotkeyWindow != null)
+            {
+                HotkeyManager.UnregisterHotKey(_hotkeyWindow.Handle, 1);
+                HotkeyManager.UnregisterHotKey(_hotkeyWindow.Handle, 2);
+                _hotkeyWindow.Dispose();
+            }
 
             _trayIcon?.Dispose();
             _windowTracker?.Stop();

@@ -9,6 +9,7 @@ namespace ActivityTracker.Tracking
 {
     public class IdleDetector
     {
+        #nullable enable
         private readonly SQLiteDatabase _database;
         private readonly NotifyIcon _trayIcon;
         private Timer? _timer;

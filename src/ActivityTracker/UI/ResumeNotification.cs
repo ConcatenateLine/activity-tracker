@@ -21,6 +21,8 @@ namespace ActivityTracker.UI
     /// </summary>
     public class ResumeNotification : Form
     {
+        #nullable enable
+        
         private const int WS_EX_NOACTIVATE = 0x08000000;
         private const int SW_SHOWNOACTIVATE = 4;
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);

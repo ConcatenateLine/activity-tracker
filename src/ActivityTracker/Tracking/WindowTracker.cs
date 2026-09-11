@@ -11,6 +11,7 @@ namespace ActivityTracker.Tracking
 {
     public class WindowTracker
     {
+        #nullable enable
         private readonly SQLiteDatabase _database;
         private Timer? _timer;
         private string? _lastKey;

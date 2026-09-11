@@ -11,6 +11,8 @@ namespace ActivityTracker
 {
     public partial class MainForm : Form
     {
+        #nullable enable
+
         private NotifyIcon? _trayIcon;
         private SQLiteDatabase? _database;
         private WindowTracker? _windowTracker;
@@ -120,23 +122,27 @@ namespace ActivityTracker
 
         private void SetupWindowTracking()
         {
+            if (_database == null) return;
             _windowTracker = new WindowTracker(_database);
             _windowTracker.Start();
         }
 
         private void SetupIdleDetection()
         {
+            if (_database == null || _trayIcon == null || _settings == null) return;
             _idleDetector = new IdleDetector(_database, _trayIcon, _settings);
             _idleDetector.Start();
         }
 
         private void ShowResumeWindow()
         {
+            if (_database == null) return;
             ResumeWindow.ShowSingle(_database);
         }
 
         private void ShowNoteDialog()
         {
+            if (_database == null || _trayIcon == null) return;
             NoteDialog.ShowSingle(_database, this, _trayIcon);
         }
 

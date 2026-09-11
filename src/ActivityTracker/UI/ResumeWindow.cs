@@ -21,6 +21,8 @@ namespace ActivityTracker.UI
     /// </summary>
     public class ResumeWindow : Form
     {
+        #nullable enable
+        
         private enum TabKind
         {
             Activities,
