@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using ActivityTracker.Win32;
+using Microsoft.Win32;
 
 namespace ActivityTracker.UI
 {
@@ -15,31 +16,76 @@ namespace ActivityTracker.UI
     /// </summary>
     internal static class UiStyle
     {
-        public static readonly Color Background = Color.FromArgb(41, 42, 42);
-        public static readonly Color BackgroundAlt = Color.FromArgb(49, 50, 51);
-        public static readonly Color HoverBackground = Color.FromArgb(61, 62, 63);
-        public static readonly Color Accent = Color.FromArgb(72, 178, 233);
-        public static readonly Color TextPrimary = Color.FromArgb(247, 248, 248);
-        public static readonly Color TextSecondary = Color.FromArgb(150, 150, 150);
-        public static readonly Color Border = Color.FromArgb(88, 89, 90);
-        public static readonly Color ContainerBorder = Color.FromArgb(68, 69, 70);
-
-        /// <summary>
-        /// Solid (non-alpha) divider color. Control.BackColor doesn't support
-        /// alpha blending the way Graphics.DrawRectangle/DrawPath do - using
-        /// the translucent Border color here would render as solid opaque
-        /// white instead of a subtle line, so this is a separate solid tone.
-        /// </summary>
-        // Notch-specific solid surfaces. No alpha colors or gradients.
-        public static readonly Color NotchBackground = Color.FromArgb(24, 24, 24);
-        public static readonly Color NotchBar = Color.FromArgb(0, 0, 0);
-        public static readonly Color CardBackground = Color.FromArgb(42, 43, 44);
-        public static readonly Color CopyBackground = Color.FromArgb(54, 55, 56);
-        public static readonly Color HoverText = Color.White;
-
-        public static readonly Color Divider = Color.FromArgb(55, 55, 55);
+        public static Color Background { get; private set; }
+        public static Color BackgroundAlt { get; private set; }
+        public static Color HoverBackground { get; private set; }
+        public static Color Accent { get; private set; }
+        public static Color TextPrimary { get; private set; }
+        public static Color TextSecondary { get; private set; }
+        public static Color Border { get; private set; }
+        public static Color ContainerBorder { get; private set; }
+        public static Color NotchBackground { get; private set; }
+        public static Color NotchBar { get; private set; }
+        public static Color CardBackground { get; private set; }
+        public static Color CopyBackground { get; private set; }
+        public static Color HoverText { get; private set; }
+        public static Color Divider { get; private set; }
+        public static bool IsLight { get; private set; }
 
         public const int CornerRadius = 14;
+
+        /// <summary>Fired when the theme changes so open windows can repaint.</summary>
+        public static event Action? ThemeChanged;
+
+        static UiStyle()
+        {
+            ApplyTheme(WindowsTheme.IsLightTheme());
+        }
+
+        public static void ApplyTheme(bool light)
+        {
+            IsLight = light;
+
+            if (light)
+            {
+                Background = Color.FromArgb(238, 238, 238);
+                BackgroundAlt = Color.FromArgb(251, 251, 251);
+                HoverBackground = Color.FromArgb(228, 228, 228);
+                Accent = Color.FromArgb(51, 119, 133); // Windows accent blue
+                TextPrimary = Color.FromArgb(26, 26, 26);
+                TextSecondary = Color.FromArgb(147, 147, 147);
+                Border = Color.FromArgb(190, 190, 190);
+                ContainerBorder = Color.FromArgb(190, 190, 190);
+                NotchBackground = Color.FromArgb(242, 242, 242);
+                NotchBar = Color.FromArgb(238, 238, 238);
+                CardBackground = Color.FromArgb(255, 255, 255);
+                CopyBackground = Color.FromArgb(240, 240, 240);
+                HoverText = Color.FromArgb(49, 100, 114);
+                Divider = Color.FromArgb(190, 190, 190);
+            }
+            else
+            {
+                Background = Color.FromArgb(28, 28, 28);
+                BackgroundAlt = Color.FromArgb(43, 43, 43);
+                HoverBackground = Color.FromArgb(56, 56, 56);
+                Accent = Color.FromArgb(113, 212, 219);
+                TextPrimary = Color.FromArgb(247, 248, 248);
+                TextSecondary = Color.FromArgb(129, 129, 129);
+                Border = Color.FromArgb(64, 64, 64);
+                ContainerBorder = Color.FromArgb(64, 64, 64);
+                NotchBackground = Color.FromArgb(36, 36, 36);
+                NotchBar = Color.FromArgb(28, 28, 28);
+                CardBackground = Color.FromArgb(44, 44, 44);
+                CopyBackground = Color.FromArgb(54, 55, 56);
+                HoverText = Color.FromArgb(104, 193, 200);
+                Divider = Color.FromArgb(64, 64, 64);
+            }
+
+            ThemeChanged?.Invoke();
+        }
+
+        public static void RefreshFromSystem() => ApplyTheme(WindowsTheme.IsLightTheme());
+
 
         public static GraphicsPath RoundedRectPath(Rectangle bounds, int radius)
         {
@@ -278,7 +324,7 @@ namespace ActivityTracker.UI
                 TextAlign = ContentAlignment.MiddleCenter,
                 Cursor = Cursors.Hand
             };
-            close.MouseEnter += (s, e) => close.ForeColor = Color.White;
+            close.MouseEnter += (s, e) => close.ForeColor = HoverText;
             close.MouseLeave += (s, e) => close.ForeColor = TextSecondary;
             close.Click += (s, e) => onClick();
             return close;
@@ -306,6 +352,74 @@ namespace ActivityTracker.UI
                     form.Close();
                 }
             };
+        }
+    
+        /// <summary>
+        /// Walks a control tree re-applying current theme colors to common
+        /// control types, then invalidates for repaint. Intended to be called
+        /// from a form's ThemeChanged handler after UiStyle.ApplyTheme fires.
+        /// Controls with custom/conditional coloring (e.g. an accent-colored
+        /// selected tab) should still be handled explicitly by the caller.
+        /// </summary>
+        public static void RetintTree(Control root)
+        {
+            if (root is Form form)
+                form.BackColor = Background;
+
+            foreach (Control child in root.Controls)
+            {
+                switch (child)
+                {
+                    case TextBox tb:
+                        tb.BackColor = BackgroundAlt;
+                        tb.ForeColor = TextPrimary;
+                        break;
+                    case ListBox lb:
+                        lb.BackColor = BackgroundAlt;
+                        lb.ForeColor = TextPrimary;
+                        break;
+                    case Label lbl:
+                        // Labels vary (primary vs secondary text) - leave color
+                        // choice to the caller if it matters, or default here:
+                        if (lbl.ForeColor != Accent) // don't clobber accent-colored labels
+                            lbl.ForeColor = TextPrimary;
+                        break;
+                    case Panel p:
+                        // Card vs bar vs alt backgrounds aren't distinguishable
+                        // generically - callers with meaningful panel roles should
+                        // retint them explicitly instead of relying on this default.
+                        break;
+                }
+
+                RetintTree(child);
+            }
+
+            root.Invalidate();
+        }
+    }
+
+    internal static class WindowsTheme
+    {
+        private const string RegistryKeyPath =
+            @"HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+        private const string RegistryValueName = "AppsUseLightTheme";
+
+        /// <summary>
+        /// True if Windows apps are currently set to light mode.
+        /// Defaults to true (light) if the key is missing, which can happen
+        /// on older Windows builds that predate this setting.
+        /// </summary>
+        public static bool IsLightTheme()
+        {
+            try
+            {
+                var value = Registry.GetValue(RegistryKeyPath, RegistryValueName, 1);
+                return value is int i && i > 0;
+            }
+            catch
+            {
+                return true;
+            }
         }
     }
 }

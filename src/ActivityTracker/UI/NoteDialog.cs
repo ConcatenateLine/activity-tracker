@@ -10,25 +10,37 @@ namespace ActivityTracker.UI
     /// Follows the same visual language as ResumeNotification and HotkeyOverlay:
     /// black header, dark card surface, subtle borders, rounded corners,
     /// Segoe UI typography and the shared UiStyle palette.
+    ///
+    /// Inner content styled as a chat-style composer: a placeholder-driven
+    /// text field, a row of small utility icon buttons, and a pill-shaped
+    /// accent "send" button.
     /// </summary>
     public class NoteDialog : Form
     {
-        private const int MaxNoteLength = 50;
+        private const int MaxNoteLength = 150;
+        private const string PlaceholderText = "Type your thoughts...";
 
-        private const int DialogWidth = 420;
-        private const int DialogHeight = 210;
+        private const int DialogWidth = 460;
+        private const int DialogHeight = 232;
         private const int HeaderHeight = 42;
         private const int CardRadius = 14;
         private const int OuterPadding = 10;
-        private const int ContentPadding = 12;
+        private const int ContentPadding = 14;
+
+        private const int IconButtonSize = 34;
+        private const int IconButtonGap = 8;
+        private const int SendButtonWidth = 60;
+        private const int SendButtonHeight = 38;
 
         private readonly SQLiteDatabase _database;
 
         private TextBox? _textBox;
-        private Label? _counterLabel;
-        private Button? _okButton;
+        private Label? _sendButton;
+        private bool _placeholderActive = true;
 
         public string NoteText { get; private set; } = string.Empty;
+
+        private Label? _counterCircle;
 
         // == Singleton pattern for NoteDialog ==
         private static NoteDialog? _currentInstance;
@@ -76,15 +88,27 @@ namespace ActivityTracker.UI
 
         public NoteDialog(SQLiteDatabase database)
         {
+            UiStyle.ThemeChanged += OnThemeChanged;
+
             _database = database;
             InitializeComponent();
 
-            FormClosed += (s, e) =>   // subscription #1
+            FormClosed += (s, e) =>
             {
+                UiStyle.ThemeChanged -= OnThemeChanged; // avoid a static event leak
+
                 Region?.Dispose();
                 if (_currentInstance == this)
                     _currentInstance = null;
             };
+        }
+
+        private void OnThemeChanged()
+        {
+            if (InvokeRequired) { BeginInvoke(OnThemeChanged); return; }
+            UiStyle.RetintTree(this);
+            // plus any window-specific re-tinting: selected tab button colors,
+            // the Paint-based border colors on cards/textboxes, etc.
         }
 
         private void InitializeComponent()
@@ -134,7 +158,7 @@ namespace ActivityTracker.UI
             header.Controls.Add(closeGlyph);
 
             // ---------------------------------------------------------
-            // Main content card
+            // Main content card (composer-style)
             // ---------------------------------------------------------
 
             int cardTop = OuterPadding + HeaderHeight + 8;
@@ -162,126 +186,196 @@ namespace ActivityTracker.UI
                 e.Graphics.DrawPath(pen, path);
             };
 
-            // Prompt
-            var prompt = new Label
-            {
-                Text = "What are you working on?",
-                Location = new Point(ContentPadding, 9),
-                Size = new Size(card.Width - ContentPadding * 2, 20),
-                Font = new Font("Segoe UI", 8.5f),
-                ForeColor = UiStyle.TextSecondary,
-                BackColor = UiStyle.CardBackground
-            };
+            // -------------------------------------------------------
+            // Text field (placeholder simulated - WinForms TextBox has
+            // no native placeholder support)
+            // -------------------------------------------------------
 
-            card.Controls.Add(prompt);
+            int textAreaHeight = cardHeight - IconButtonSize - ContentPadding * 3;
 
-            // Input
             _textBox = new TextBox
             {
-                Location = new Point(ContentPadding, 31),
-                Size = new Size(card.Width - ContentPadding * 2, 28),
-                Font = new Font("Segoe UI", 10f),
-                BackColor = UiStyle.BackgroundAlt,
-                ForeColor = UiStyle.TextPrimary,
-                BorderStyle = BorderStyle.FixedSingle,
-                MaxLength = MaxNoteLength
+                Location = new Point(ContentPadding, ContentPadding),
+                Size = new Size(card.Width - ContentPadding * 2, textAreaHeight),
+                Font = new Font("Segoe UI", 10.5f),
+                BackColor = UiStyle.CardBackground,
+                ForeColor = UiStyle.TextSecondary,
+                BorderStyle = BorderStyle.None,
+                Multiline = true,
+                AcceptsReturn = false, // Enter submits; use Shift+Enter for a literal newline
+                MaxLength = MaxNoteLength,
+                Text = PlaceholderText
             };
 
             card.Controls.Add(_textBox);
 
-            // Character counter
-            _counterLabel = new Label
+            _textBox.Enter += (s, e) =>
             {
-                Text = $"0/{MaxNoteLength}",
-                Location = new Point(ContentPadding, 61),
-                Size = new Size(card.Width - ContentPadding * 2, 18),
-                Font = new Font("Segoe UI", 8f),
-                ForeColor = UiStyle.TextSecondary,
-                TextAlign = ContentAlignment.MiddleRight,
-                BackColor = UiStyle.CardBackground
+                if (_placeholderActive)
+                {
+                    _placeholderActive = false;
+                    _textBox.Text = string.Empty;
+                    _textBox.ForeColor = UiStyle.TextPrimary;
+                }
             };
 
-            card.Controls.Add(_counterLabel);
-
-            // Cancel
-            var cancelButton = new Button
+            _textBox.Leave += (s, e) =>
             {
-                Text = "Cancel",
-                Location = new Point(card.Width - 132, card.Height - 39),
-                Size = new Size(58, 27),
-                Font = new Font("Segoe UI", 8.5f),
-                BackColor = UiStyle.CardBackground,
-                ForeColor = UiStyle.TextPrimary,
-                FlatStyle = FlatStyle.Flat,
-                DialogResult = DialogResult.Cancel,
-                Cursor = Cursors.Hand
+                if (string.IsNullOrWhiteSpace(_textBox.Text))
+                {
+                    _placeholderActive = true;
+                    _textBox.Text = PlaceholderText;
+                    _textBox.ForeColor = UiStyle.TextSecondary;
+                    UpdateCounterCircle(); // back to "0" once placeholder is showing
+                }
             };
 
-            cancelButton.FlatAppearance.BorderColor = UiStyle.Border;
-            cancelButton.FlatAppearance.BorderSize = 1;
-            cancelButton.FlatAppearance.MouseOverBackColor = UiStyle.HoverBackground;
-
-            card.Controls.Add(cancelButton);
-
-            // OK
-            _okButton = new Button
+            _textBox.TextChanged += (s, e) =>
             {
-                Text = "Save",
-                Location = new Point(card.Width - 68, card.Height - 39),
-                Size = new Size(56, 27),
-                Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold),
-                BackColor = UiStyle.Accent,
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                DialogResult = DialogResult.OK,
-                Enabled = false,
-                Cursor = Cursors.Hand
+                if (_placeholderActive) return; // ignore programmatic placeholder assignment
+                UpdateSendButtonState();
+                UpdateCounterCircle();
             };
 
-            _okButton.FlatAppearance.BorderSize = 0;
-            _okButton.FlatAppearance.MouseOverBackColor = UiStyle.Accent;
+            _textBox.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter && !e.Shift)
+                {
+                    e.SuppressKeyPress = true;
+                    TrySend();
+                }
+                else if (e.KeyCode == Keys.Enter && e.Shift)
+                {
+                    // allow a literal newline: TextBox with AcceptsReturn=false
+                    // normally swallows Enter entirely, so insert manually.
+                    e.SuppressKeyPress = true;
+                    int pos = _textBox.SelectionStart;
+                    _textBox.Text = _textBox.Text.Insert(pos, Environment.NewLine);
+                    _textBox.SelectionStart = pos + Environment.NewLine.Length;
+                }
+            };
 
-            card.Controls.Add(_okButton);
+            // -------------------------------------------------------
+            // Bottom row: character counter + cancel (left) + send pill (right)
+            // -------------------------------------------------------
+
+            int rowY = ContentPadding + textAreaHeight + ContentPadding;
+
+            var toolTip = new ToolTip();
+
+            int iconX = ContentPadding;
+
+            _counterCircle = AddCounterCircle(card, iconX, rowY);
+            iconX += IconButtonSize + IconButtonGap;
+
+            iconX = AddIconButton(card, "✕", iconX, rowY, toolTip, "Cancel", CloseDialog);
+
+            _sendButton = new Label
+            {
+                Text = "➤",
+                Font = new Font("Segoe UI", 12f),
+                Location = new Point(
+                    card.Width - ContentPadding - SendButtonWidth,
+                    rowY - (SendButtonHeight - IconButtonSize) / 2),
+                Size = new Size(SendButtonWidth, SendButtonHeight),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand,
+                BackColor = UiStyle.HoverBackground,
+                ForeColor = UiStyle.TextSecondary
+            };
+
+            UiStyle.ApplyRoundedRegion(_sendButton, SendButtonHeight / 2);
+            _sendButton.Click += (s, e) => TrySend();
+
+            card.Controls.Add(_sendButton);
+            _sendButton.BringToFront();
 
             Controls.Add(card);
             Controls.Add(header);
-
-            AcceptButton = _okButton;
-            CancelButton = cancelButton;
 
             // ---------------------------------------------------------
             // Behavior
             // ---------------------------------------------------------
 
-            _textBox.TextChanged += (s, e) =>
-            {
-                if (_textBox == null || _counterLabel == null || _okButton == null)
-                    return;
-
-                int len = _textBox.Text.Length;
-
-                _counterLabel.Text = $"{len}/{MaxNoteLength}";
-                _counterLabel.ForeColor =
-                    len >= MaxNoteLength
-                        ? UiStyle.Accent
-                        : UiStyle.TextSecondary;
-
-                _okButton.Enabled =
-                    !string.IsNullOrWhiteSpace(_textBox.Text);
-            };
+            UpdateSendButtonState();
 
             Resize += (s, e) => ApplyDialogRegion();
 
             Shown += (s, e) =>
             {
                 ApplyDialogRegion();
-                _textBox.Focus();
-                _textBox.SelectAll();
+                _textBox!.Focus();
+                // Enter/placeholder-clear behavior fires from the Enter
+                // event above once focus lands, so no manual SelectAll needed.
             };
 
             UiStyle.CloseOnEscape(this, CloseDialog);
 
             ResumeLayout(false);
+        }
+
+
+        /// <summary>
+        /// Creates one small circular utility icon button at the given
+        /// position, wires hover/tooltip behavior and an optional click
+        /// handler, and returns the x position for the next button.
+        /// A null action leaves the button as a visual placeholder for a
+        /// feature that isn't wired up yet.
+        /// </summary>
+        private int AddIconButton(
+            Panel card, string glyph, int x, int rowCenterY,
+            ToolTip toolTip, string tip, Action? onClick)
+        {
+            var button = new Label
+            {
+                Text = glyph,
+                Font = new Font("Segoe UI Emoji", 10f),
+                Location = new Point(x, rowCenterY),
+                Size = new Size(IconButtonSize, IconButtonSize),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand,
+                BackColor = UiStyle.CopyBackground,
+                ForeColor = UiStyle.TextSecondary
+            };
+
+            UiStyle.ApplyRoundedRegion(button, IconButtonSize / 2);
+
+            button.MouseEnter += (s, e) => button.BackColor = UiStyle.HoverBackground;
+            button.MouseLeave += (s, e) => button.BackColor = UiStyle.CopyBackground;
+
+            if (onClick != null)
+                button.Click += (s, e) => onClick();
+
+            toolTip.SetToolTip(button, tip);
+
+            card.Controls.Add(button);
+            button.BringToFront();
+
+            return x + IconButtonSize + IconButtonGap;
+        }
+
+        /// <summary>
+        /// Enables/dims the send button based on whether there's real
+        /// (non-placeholder, non-whitespace) content to submit.
+        /// </summary>
+        private void UpdateSendButtonState()
+        {
+            if (_sendButton == null || _textBox == null) return;
+
+            bool hasContent = !_placeholderActive && !string.IsNullOrWhiteSpace(_textBox.Text);
+
+            _sendButton.BackColor = hasContent ? UiStyle.Accent : UiStyle.HoverBackground;
+            _sendButton.ForeColor = hasContent ? Color.White : UiStyle.TextSecondary;
+            _sendButton.Cursor = hasContent ? Cursors.Hand : Cursors.Default;
+        }
+
+        private void TrySend()
+        {
+            if (_placeholderActive || string.IsNullOrWhiteSpace(_textBox?.Text))
+                return;
+
+            DialogResult = DialogResult.OK;
+            Close();
         }
 
         private void ApplyDialogRegion()
@@ -297,7 +391,7 @@ namespace ActivityTracker.UI
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (DialogResult == DialogResult.OK && _textBox != null)
+            if (DialogResult == DialogResult.OK && _textBox != null && !_placeholderActive)
             {
                 var text = _textBox.Text.Trim();
 
@@ -318,6 +412,55 @@ namespace ActivityTracker.UI
             }
 
             base.OnFormClosing(e);
+        }
+    
+        /// <summary>
+        /// Creates the leftmost circle as a live character counter instead of
+        /// an action icon. Font shrinks automatically as digit count grows
+        /// (e.g. "0" vs "300") so it stays centered and legible at any length.
+        /// </summary>
+        private Label AddCounterCircle(Panel card, int x, int rowCenterY)
+        {
+            var circle = new Label
+            {
+                Text = "0",
+                Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
+                Location = new Point(x, rowCenterY),
+                Size = new Size(IconButtonSize, IconButtonSize),
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = UiStyle.CopyBackground,
+                ForeColor = UiStyle.TextSecondary
+            };
+
+            UiStyle.ApplyRoundedRegion(circle, IconButtonSize / 2);
+
+            card.Controls.Add(circle);
+            circle.BringToFront();
+
+            return circle;
+        }
+
+        /// <summary>
+        /// Updates the counter circle's text and color based on current input
+        /// length. Shrinks the font once the count reaches 3 digits so it still
+        /// fits inside the fixed-size circle, and shifts to the accent color
+        /// when the limit is reached.
+        /// </summary>
+        private void UpdateCounterCircle()
+        {
+            if (_counterCircle == null || _textBox == null) return;
+
+            int len = _placeholderActive ? 0 : _textBox.Text.Length;
+
+            _counterCircle.Text = len.ToString();
+            _counterCircle.Font = new Font(
+                "Segoe UI Semibold",
+                len >= 100 ? 7.5f : 9f,
+                FontStyle.Bold);
+
+            _counterCircle.ForeColor = len >= MaxNoteLength
+                ? UiStyle.Accent
+                : UiStyle.TextSecondary;
         }
     }
 }

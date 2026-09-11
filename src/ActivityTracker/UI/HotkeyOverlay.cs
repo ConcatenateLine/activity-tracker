@@ -42,10 +42,12 @@ namespace ActivityTracker.UI
 
         public HotkeyOverlay()
         {
+            UiStyle.ThemeChanged += OnThemeChanged;
+            
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.Manual;
             this.TopMost = true;
-            this.BackColor = Color.Black;
+            this.BackColor = UiStyle.Background;
             this.Opacity = 1;
             this.Width = OverlayWidth;
             this.Height = OverlayHeight;
@@ -75,6 +77,8 @@ namespace ActivityTracker.UI
             // Guaranteed cleanup no matter how/why the form closes
             this.FormClosed += (s, e) =>
             {
+                UiStyle.ThemeChanged -= OnThemeChanged; // avoid a static event leak
+
                 _fadeTimer?.Stop();
                 _fadeTimer?.Dispose();
                 _fadeTimer = null;
@@ -89,6 +93,15 @@ namespace ActivityTracker.UI
 
                 this.Region?.Dispose();
             };
+            
+        }
+
+        private void OnThemeChanged()
+        {
+            if (InvokeRequired) { BeginInvoke(OnThemeChanged); return; }
+            UiStyle.RetintTree(this);
+            // plus any window-specific re-tinting: selected tab button colors,
+            // the Paint-based border colors on cards/textboxes, etc.
         }
 
         public new void Show()

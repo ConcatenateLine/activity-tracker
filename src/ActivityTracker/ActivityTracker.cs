@@ -6,6 +6,8 @@ using ActivityTracker.Database;
 using ActivityTracker.Tracking;
 using ActivityTracker.Win32;
 
+using Microsoft.Win32;
+
 namespace ActivityTracker
 {
     public class TrayApplicationContext : ApplicationContext
@@ -34,6 +36,13 @@ namespace ActivityTracker
 
             _dbPath = System.IO.Path.Combine(_appDataPath, "activity.db");
             _database = new SQLiteDatabase(_dbPath);
+
+            // Call this once, e.g. in your app's startup (Program.cs / tray app init):
+            SystemEvents.UserPreferenceChanged += (s, e) =>
+            {
+                if (e.Category == UserPreferenceCategory.General)
+                    UiStyle.RefreshFromSystem();
+            };
 
             RunMigration();
             SetupTrayIcon();

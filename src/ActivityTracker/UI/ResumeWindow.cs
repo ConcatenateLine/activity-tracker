@@ -96,6 +96,8 @@ namespace ActivityTracker.UI
 
         public ResumeWindow(SQLiteDatabase database)
         {
+            UiStyle.ThemeChanged += OnThemeChanged;
+            
             _database = database;
             InitializeComponent();
             LoadResumeData();
@@ -103,6 +105,8 @@ namespace ActivityTracker.UI
 
             FormClosed += (s, e) =>
             {
+                UiStyle.ThemeChanged -= OnThemeChanged; // avoid a static event leak
+
                 Region?.Dispose();
                 _copyFeedbackTimer?.Dispose();
 
@@ -111,6 +115,13 @@ namespace ActivityTracker.UI
             };
         }
 
+        private void OnThemeChanged()
+        {
+            if (InvokeRequired) { BeginInvoke(OnThemeChanged); return; }
+            UiStyle.RetintTree(this);
+            // plus any window-specific re-tinting: selected tab button colors,
+            // the Paint-based border colors on cards/textboxes, etc.
+        }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
@@ -329,7 +340,7 @@ namespace ActivityTracker.UI
             _copiesListBox = new ListBox
             {
                 Font = new Font("Consolas", 9.5f),
-                BackColor = UiStyle.BackgroundAlt,
+                BackColor = UiStyle.CardBackground,
                 ForeColor = UiStyle.TextPrimary,
                 BorderStyle = BorderStyle.None,
                 IntegralHeight = false,
@@ -572,7 +583,7 @@ namespace ActivityTracker.UI
             {
                 bool selected = pair.Key == kind;
                 pair.Value.BackColor = selected ? UiStyle.Accent : UiStyle.CardBackground;
-                pair.Value.ForeColor = selected ? UiStyle.HoverText : UiStyle.TextSecondary;
+                pair.Value.ForeColor = selected ? UiStyle.TextPrimary : UiStyle.TextSecondary;
                 pair.Value.Font = new Font(
                     "Segoe UI Semibold",
                     9f,

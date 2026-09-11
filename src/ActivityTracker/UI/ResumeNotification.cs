@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
+using ActivityTracker.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 namespace ActivityTracker.UI
@@ -27,6 +28,12 @@ namespace ActivityTracker.UI
         private const uint SWP_NOMOVE = 0x0002;
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_SHOWWINDOW = 0x0040;
+
+        private const int WS_EX_COMPOSITED = 0x02000000;
+
+        private const int SlideDurationMs = 280;
+
+        private System.Diagnostics.Stopwatch? _animStopwatch;
 
         [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -76,9 +83,6 @@ namespace ActivityTracker.UI
         private const int CardRadius = 14;
         private const int ContainerBorderWidth = 1;
 
-        // --- Animation timing ---
-        private const int AnimIntervalMs = 10;
-        private const int AnimStepPx = 14;
         private const int HoldDurationMs = 9500;
 
         private const int MaxCopyChars = 300;
@@ -123,11 +127,13 @@ namespace ActivityTracker.UI
         public ResumeNotification(IReadOnlyList<ActivityItem> work,
             IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
         {
+            UiStyle.ThemeChanged += OnThemeChanged;
+
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.Manual;
             this.TopMost = true;
             this.ShowInTaskbar = false;
-            this.BackColor = UiStyle.Background;
+            this.BackColor = UiStyle.NotchBackground;
 
             // Passive notification: the window must NEVER become the
             // foreground/active window. This is important because otherwise
@@ -154,6 +160,8 @@ namespace ActivityTracker.UI
 
             this.FormClosed += (s, e) =>
             {
+                UiStyle.ThemeChanged -= OnThemeChanged; // avoid a static event leak
+
                 _phaseTimer?.Stop();
                 _phaseTimer?.Dispose();
                 _phaseTimer = null;
@@ -164,6 +172,15 @@ namespace ActivityTracker.UI
             };
         }
 
+        private void OnThemeChanged()
+        {
+            if (InvokeRequired) { BeginInvoke(OnThemeChanged); return; }
+            UiStyle.RetintTree(this);
+            // plus any window-specific re-tinting: selected tab button colors,
+            // the Paint-based border colors on cards/textboxes, etc.
+        }
+
+
         protected override bool ShowWithoutActivation => true;
 
         protected override CreateParams CreateParams
@@ -172,8 +189,56 @@ namespace ActivityTracker.UI
             {
                 var cp = base.CreateParams;
                 cp.ExStyle |= WS_EX_NOACTIVATE;
+                cp.ExStyle |= WS_EX_COMPOSITED; // composite all child controls as one unit while sliding
                 return cp;
             }
+        }
+
+        /// <summary>
+        /// Animates the window's Top position from <paramref name="fromTop"/> to
+        /// <paramref name="toTop"/> over <paramref name="durationMs"/>, using an
+        /// ease-out curve (fast start, gentle settle) and elapsed real time rather
+        /// than a fixed pixel-per-tick step, so speed stays consistent regardless
+        /// of system load or timer jitter. Movement goes through SetWindowPos to
+        /// preserve the no-activate/topmost guarantees used elsewhere in this class.
+        /// </summary>
+        private void AnimateSlide(int fromTop, int toTop, int durationMs, Action? onComplete)
+        {
+            _phaseTimer?.Stop();
+            _phaseTimer?.Dispose();
+
+            _animStopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+            _phaseTimer = new Timer { Interval = 15 }; // ~60fps
+            _phaseTimer.Tick += (s, e) =>
+            {
+                if (IsDisposed) { _phaseTimer?.Stop(); return; }
+
+                double t = Math.Min(1.0, _animStopwatch!.Elapsed.TotalMilliseconds / durationMs);
+                double eased = 1 - Math.Pow(1 - t, 3); // ease-out cubic
+
+                int newTop = fromTop + (int)((toTop - fromTop) * eased);
+
+                SetWindowPos(
+                    Handle, HWND_TOPMOST,
+                    Left, newTop, Width, Height,
+                    SWP_NOACTIVATE | SWP_NOSIZE);
+
+                if (t >= 1.0)
+                {
+                    _phaseTimer?.Stop();
+                    _phaseTimer?.Dispose();
+                    _phaseTimer = null;
+
+                    SetWindowPos(
+                        Handle, HWND_TOPMOST,
+                        Left, toTop, Width, Height,
+                        SWP_NOACTIVATE | SWP_NOSIZE);
+
+                    onComplete?.Invoke();
+                }
+            };
+            _phaseTimer.Start();
         }
 
         protected override void WndProc(ref Message m)
@@ -494,8 +559,14 @@ namespace ActivityTracker.UI
 
         // The complete notch is rendered at its final size. Only its vertical
         // position changes, producing the clean slide-down / slide-out motion.
-        public void ShowSlide()
+       public void ShowSlide()
         {
+            // Remember whatever the user was interacting with (e.g. NoteDialog's
+            // textbox) before this notification appears, so we can hand focus
+            // straight back — WS_EX_NOACTIVATE alone doesn't always guarantee
+            // keyboard focus stays put when a new topmost window shows up.
+            var previousForeground = Win32Interop.GetForegroundWindow();
+
             _workArea = Screen.PrimaryScreen.WorkingArea;
             _restTop = _workArea.Top + TopRestMargin;
 
@@ -505,8 +576,6 @@ namespace ActivityTracker.UI
 
             this.Top = _workArea.Top - this.Height;
 
-            // Do not use a normal Show() here: make the native window visible
-            // without activating it, then keep it topmost without activation.
             base.Show();
             ShowWindow(this.Handle, SW_SHOWNOACTIVATE);
             SetWindowPos(
@@ -518,31 +587,16 @@ namespace ActivityTracker.UI
                 this.Height,
                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
 
+            if (previousForeground != IntPtr.Zero && previousForeground != this.Handle)
+                Win32Interop.SetForegroundWindow(previousForeground);
+
             StartSlideDown();
         }
-
+        
         private void StartSlideDown()
         {
-            _phaseTimer?.Stop();
-            _phaseTimer?.Dispose();
-
-            _phaseTimer = new Timer { Interval = AnimIntervalMs };
-            _phaseTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed) { _phaseTimer?.Stop(); return; }
-
-                int newTop = Math.Min(_restTop, this.Top + AnimStepPx);
-                this.Top = newTop;
-
-                if (newTop >= _restTop)
-                {
-                    _phaseTimer?.Stop();
-                    _phaseTimer?.Dispose();
-                    _phaseTimer = null;
-                    StartHold();
-                }
-            };
-            _phaseTimer.Start();
+            int startTop = _workArea.Top - this.Height;
+            AnimateSlide(startTop, _restTop, SlideDurationMs, StartHold);
         }
 
         private void StartHold()
@@ -567,27 +621,8 @@ namespace ActivityTracker.UI
 
         private void SlideOut()
         {
-            _phaseTimer?.Stop();
-            _phaseTimer?.Dispose();
-
             int offscreenTop = _workArea.Top - this.Height;
-            _phaseTimer = new Timer { Interval = AnimIntervalMs };
-            _phaseTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed) { _phaseTimer?.Stop(); return; }
-
-                int newTop = Math.Max(offscreenTop, this.Top - AnimStepPx);
-                this.Top = newTop;
-
-                if (newTop <= offscreenTop)
-                {
-                    _phaseTimer?.Stop();
-                    _phaseTimer?.Dispose();
-                    _phaseTimer = null;
-                    this.Close();
-                }
-            };
-            _phaseTimer.Start();
+            AnimateSlide(this.Top, offscreenTop, SlideDurationMs, () => this.Close());
         }
 
         /// <summary>

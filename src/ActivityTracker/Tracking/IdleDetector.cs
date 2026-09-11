@@ -13,8 +13,8 @@ namespace ActivityTracker.Tracking
         private readonly NotifyIcon _trayIcon;
         private Timer? _timer;
         private bool _wasIdle = false;
-        private const int PollIntervalMs = 3000; // 3 seconds
-        private const double IdleThresholdMinutes = 3; // 3 minutes
+        private const int PollIntervalMs = 200; // 200ms
+        private const double IdleThresholdMinutes = 0.1; // 6 seconds
 
         public IdleDetector(SQLiteDatabase database, NotifyIcon trayIcon)
         {
