@@ -7,6 +7,12 @@ namespace ActivityTracker.UI
 {
     public class HotkeyOverlay : Form
     {
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetWindowPos(
+            IntPtr hWnd, IntPtr hWndInsertAfter,
+            int X, int Y, int cx, int cy, uint uFlags);
+            
         private System.Windows.Forms.Timer? _fadeTimer;
         private System.Windows.Forms.Timer? _timeoutTimer;
 
@@ -22,12 +28,10 @@ namespace ActivityTracker.UI
         public event Action<Keys>? SecondaryKeyPressed;
 
         private const int OverlayWidth = 420;
-        private const int OverlayHeight = 38;
+        private const int OverlayHeight = 40;
         private const int CornerRadius = 14;
         private const int ScreenMargin = 0;
         private const int ItemGap = 0;
-        private const int SlideStepPx = 18;
-        private const int SlideIntervalMs = 10;
 
         // Slice definitions: short key label, description, and the compass
         // angle it's centered on (GDI+ convention: 0=east, 90=south,
@@ -39,6 +43,29 @@ namespace ActivityTracker.UI
             ("L", "Log Folder",      90f), // bottom
             ("X", "Exit",           180f), // left
         };
+
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
+        
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOZORDER = 0x0004;
+
+        private const int WS_EX_COMPOSITED = 0x02000000;
+
+        private const int SlideDurationMs = 260;
+
+        private System.Diagnostics.Stopwatch? _animStopwatch;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_COMPOSITED; // composite child controls as one unit while sliding
+                return cp;
+            }
+        }
 
         public HotkeyOverlay()
         {
@@ -171,39 +198,74 @@ namespace ActivityTracker.UI
             }
         }
 
-        private void StartSlideIn()
+
+        /// <summary>
+        /// Animates Top from <paramref name="fromTop"/> to <paramref name="toTop"/>
+        /// over <paramref name="durationMs"/> using an ease-out curve and elapsed
+        /// real time (rather than a fixed pixel-per-tick step), matching the
+        /// smoothing applied to ResumeNotification. Movement goes through
+        /// SetWindowPos so z-order stays exactly as requested at every frame -
+        /// important here since this form intentionally drops behind the taskbar
+        /// during motion and is only promoted back to topmost once at rest.
+        /// </summary>
+        private void AnimateSlide(
+            int fromTop, int toTop, int durationMs, bool topMostDuringSlide, Action? onComplete)
         {
             _slideTimer?.Stop();
             _slideTimer?.Dispose();
 
-            var workArea = Screen.PrimaryScreen.WorkingArea;
+            _animStopwatch = System.Diagnostics.Stopwatch.StartNew();
+            var insertAfter = topMostDuringSlide ? HWND_TOPMOST : HWND_NOTOPMOST;
 
-            // Start completely below the taskbar/work area and slide upward
-            // into the resting position.
-            Left = _restLeft;
-            Top = workArea.Bottom;
-            // Stay behind the taskbar while the menu emerges. It is promoted
-            // back to TopMost only after the slide-in completes.
-            TopMost = false;
-
-            _slideTimer = new Timer { Interval = SlideIntervalMs };
+            _slideTimer = new Timer { Interval = 15 }; // ~60fps
             _slideTimer.Tick += (s, e) =>
             {
                 if (IsDisposed) { _slideTimer?.Stop(); return; }
 
-                if (Top > _restTop)
-                    Top = Math.Max(_restTop, Top - SlideStepPx);
-                else
+                double t = Math.Min(1.0, _animStopwatch!.Elapsed.TotalMilliseconds / durationMs);
+                double eased = 1 - Math.Pow(1 - t, 3); // ease-out cubic
+
+                int newTop = fromTop + (int)((toTop - fromTop) * eased);
+
+                SetWindowPos(
+                    Handle, insertAfter,
+                    Left, newTop, 0, 0,
+                    SWP_NOACTIVATE | SWP_NOSIZE);
+
+                if (t >= 1.0)
                 {
                     _slideTimer?.Stop();
                     _slideTimer?.Dispose();
                     _slideTimer = null;
-                    TopMost = true;
-                    BringToFront();
-                    StartTimeout();
+
+                    SetWindowPos(
+                        Handle, insertAfter,
+                        Left, toTop, 0, 0,
+                        SWP_NOACTIVATE | SWP_NOSIZE);
+
+                    onComplete?.Invoke();
                 }
             };
             _slideTimer.Start();
+        }
+
+        private void StartSlideIn()
+        {
+            var workArea = Screen.PrimaryScreen.WorkingArea;
+
+            Left = _restLeft;
+            Top = workArea.Bottom;
+            // Stay behind the taskbar while the menu emerges; promoted to
+            // TopMost only once the slide-in completes (see AnimateSlide's
+            // topMostDuringSlide parameter).
+            TopMost = false;
+
+            AnimateSlide(workArea.Bottom, _restTop, SlideDurationMs, topMostDuringSlide: false, onComplete: () =>
+            {
+                TopMost = true;
+                BringToFront();
+                StartTimeout();
+            });
         }
 
         private void SlideOut()
@@ -212,32 +274,17 @@ namespace ActivityTracker.UI
             _isSlidingOut = true;
 
             _timeoutTimer?.Stop();
-            _slideTimer?.Stop();
-            _slideTimer?.Dispose();
 
             var workArea = Screen.PrimaryScreen.WorkingArea;
-            // Drop from the resting position to the taskbar edge while staying
-            // behind the taskbar, then stop there.
             TopMost = false;
-            _slideTimer = new Timer { Interval = SlideIntervalMs };
-            _slideTimer.Tick += (s, e) =>
-            {
-                if (IsDisposed) { _slideTimer?.Stop(); return; }
 
-                if (Top < workArea.Bottom)
-                    Top = Math.Min(workArea.Bottom, Top + SlideStepPx);
-                else
-                {
-                    _slideTimer?.Stop();
-                    _slideTimer?.Dispose();
-                    _slideTimer = null;
-                    var callback = _onClosed;
-                    _onClosed = null;
-                    Close();
-                    callback?.Invoke();
-                }
-            };
-            _slideTimer.Start();
+            AnimateSlide(Top, workArea.Bottom, SlideDurationMs, topMostDuringSlide: false, onComplete: () =>
+            {
+                var callback = _onClosed;
+                _onClosed = null;
+                Close();
+                callback?.Invoke();
+            });
         }
 
         private void StartTimeout()
