@@ -64,7 +64,20 @@ namespace ActivityTracker.UI
 
         private const int NoteItemHeight = 54;
 
-        private readonly Dictionary<TabKind, Label> _tabButtons = new();
+        private readonly struct TabButtonControls
+        {
+            public Panel Container { get; }
+            public Label Label { get; }
+
+            public TabButtonControls(Panel container, Label label)
+            {
+                Container = container;
+                Label = label;
+            }
+        }
+
+        private readonly Dictionary<TabKind, TabButtonControls> _tabButtons = new();
+
         private readonly Dictionary<TabKind, string> _tabContent = new();
         private readonly Dictionary<TabKind, string> _tabTitles = new()
         {
@@ -263,9 +276,9 @@ namespace ActivityTracker.UI
             contentCard.Controls.Add(sidebarPanel);
 
             int tabTop = 0;
-            AddTabButton(sidebarPanel, TabKind.Activities, "Activities", ref tabTop);
-            AddTabButton(sidebarPanel, TabKind.Notes, "Notes", ref tabTop);
-            AddTabButton(sidebarPanel, TabKind.Copies, "Copies", ref tabTop);
+            AddTabButton(sidebarPanel, TabKind.Activities, "Activities", "ActivityIcon.png", ref tabTop);
+            AddTabButton(sidebarPanel, TabKind.Notes, "Notes", "NoteIcon.png", ref tabTop);
+            AddTabButton(sidebarPanel, TabKind.Copies, "Copies", "CmdIcon.png", ref tabTop);
 
             // Thin vertical divider between the tab rail and the content pane.
             _dividerPanel = new Panel
@@ -534,39 +547,67 @@ namespace ActivityTracker.UI
         /// Creates one vertical tab button, wires its click/hover behavior,
         /// and advances <paramref name="top"/> for the next button.
         /// </summary>
-        private void AddTabButton(Panel sidebar, TabKind kind, string text, ref int top)
+        private void AddTabButton(Panel sidebar, TabKind kind, string text, string iconFileName, ref int top)
         {
-            var button = new Label
+            var button = new Panel
             {
-                Text = text,
-                Font = new Font("Segoe UI Semibold", 9f, FontStyle.Regular),
                 Location = new Point(0, top),
                 Size = new Size(SidebarWidth, TabButtonHeight),
-                TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(12, 0, 0, 0),
                 Cursor = Cursors.Hand,
-                BackColor = UiStyle.CardBackground,
-                ForeColor = UiStyle.TextSecondary
+                BackColor = UiStyle.CardBackground
             };
 
             UiStyle.ApplyRoundedRegion(button, TabRadius);
 
-            button.Click += (s, e) => SelectTab(kind);
-
-            button.MouseEnter += (s, e) =>
+            var icon = new PictureBox
             {
-                if (_activeTab != kind)
-                    button.BackColor = UiStyle.HoverBackground;
+                Image = AppIcons.Get(iconFileName),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Size = new Size(16, 16),
+                Location = new Point(12, (TabButtonHeight - 16) / 2),
+                BackColor = Color.Transparent
             };
 
-            button.MouseLeave += (s, e) =>
+            var label = new Label
             {
-                if (_activeTab != kind)
-                    button.BackColor = UiStyle.CardBackground;
+                Text = text,
+                Font = new Font("Segoe UI Semibold", 9f, FontStyle.Regular),
+                Location = new Point(36, 0),
+                Size = new Size(SidebarWidth - 40, TabButtonHeight),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = Color.Transparent,
+                ForeColor = UiStyle.TextSecondary
             };
+
+            button.Controls.Add(icon);
+            button.Controls.Add(label);
+
+            // Click/hover wired on all three surfaces (panel, icon, label) since
+            // the icon and label sit on top of the panel and would otherwise
+            // swallow the mouse events meant for the tab as a whole.
+            EventHandler clickHandler = (s, e) => SelectTab(kind);
+            button.Click += clickHandler;
+            icon.Click += clickHandler;
+            label.Click += clickHandler;
+
+            EventHandler enter = (s, e) =>
+            {
+                if (_activeTab != kind) button.BackColor = UiStyle.HoverBackground;
+            };
+            EventHandler leave = (s, e) =>
+            {
+                if (_activeTab != kind) button.BackColor = UiStyle.CardBackground;
+            };
+
+            button.MouseEnter += enter;
+            icon.MouseEnter += enter;
+            label.MouseEnter += enter;
+            button.MouseLeave += leave;
+            icon.MouseLeave += leave;
+            label.MouseLeave += leave;
 
             sidebar.Controls.Add(button);
-            _tabButtons[kind] = button;
+            _tabButtons[kind] = new TabButtonControls(button, label);
 
             top += TabButtonHeight + TabButtonGap;
         }
@@ -582,9 +623,9 @@ namespace ActivityTracker.UI
             foreach (var pair in _tabButtons)
             {
                 bool selected = pair.Key == kind;
-                pair.Value.BackColor = selected ? UiStyle.Accent : UiStyle.CardBackground;
-                pair.Value.ForeColor = selected ? UiStyle.TextPrimary : UiStyle.TextSecondary;
-                pair.Value.Font = new Font(
+                pair.Value.Container.BackColor = selected ? UiStyle.Accent : UiStyle.CardBackground;
+                pair.Value.Label.ForeColor = selected ? UiStyle.TextPrimary : UiStyle.TextSecondary;
+                pair.Value.Label.Font = new Font(
                     "Segoe UI Semibold",
                     9f,
                     selected ? FontStyle.Bold : FontStyle.Regular);
@@ -647,7 +688,7 @@ namespace ActivityTracker.UI
             var sb = new StringBuilder();
 
             var recentCommands = _database.GetRecentCommands(200);
-            var recentApps = _database.GetRecentAppActivity(5);
+            var recentApps = _database.GetRecentAppActivity(15);
 
             if (recentCommands.Count > 0)
             {
