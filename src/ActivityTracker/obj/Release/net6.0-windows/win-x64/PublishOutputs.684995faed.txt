@@ -1,2 +1,0 @@
-D:\Workspace\TrayApp\src\ActivityTracker\bin\Release\net6.0-windows\win-x64\publish\ActivityTracker.pdb
-D:\Workspace\TrayApp\src\ActivityTracker\bin\Release\net6.0-windows\win-x64\publish\ActivityTracker.exe

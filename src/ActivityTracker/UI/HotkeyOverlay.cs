@@ -27,7 +27,7 @@ namespace ActivityTracker.UI
 
         public event Action<Keys>? SecondaryKeyPressed;
 
-        private const int OverlayWidth = 420;
+        private const int OverlayWidth = 520;
         private const int OverlayHeight = 40;
         private const int CornerRadius = 14;
         private const int ScreenMargin = 0;
@@ -40,7 +40,8 @@ namespace ActivityTracker.UI
         {
             ("N", "Add Note",       270f), // top
             ("A", "Last Activity",    0f), // right
-            ("L", "Log Folder",      90f), // bottom
+            ("T", "Tasks",           90f), // bottom
+            ("L", "Log Folder",     135f), // bottom-left
             ("X", "Exit",           180f), // left
         };
 

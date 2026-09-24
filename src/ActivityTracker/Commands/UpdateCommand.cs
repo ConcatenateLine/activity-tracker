@@ -1,0 +1,73 @@
+using System;
+using System.Linq;
+using ActivityTracker.Database;
+
+namespace ActivityTracker.Commands
+{
+    [Command("UPDATE", "Update a task field")]
+    [CommandAlias("EDIT")]
+    [CommandAlias("MODIFY")]
+    [Parameter("shortkey", ParameterType.Required, "Task short key (e.g., TMA12)")]
+    [Parameter("field", ParameterType.Required, "Field to update (status, priority, title, project, context, due)")]
+    [Parameter("value", ParameterType.Required, "New value")]
+    [Example("/UPDATE TMA12 status Completed")]
+    [Example("/UPDATE TMA12 priority High")]
+    [Example("/EDIT TMA47 title New title")]
+    public class UpdateCommand : CommandBase
+    {
+        private static readonly string[] Statuses   = { "Todo", "InProgress", "Review", "Completed", "Archived" };
+        private static readonly string[] Priorities = { "Critical", "High", "Medium", "Low" };
+
+        public override void Execute(CommandContext context)
+        {
+            if (Database == null)
+            {
+                context.AddError("Database not available");
+                return;
+            }
+
+            var shortKey = context.GetParameter<string>("shortkey").Trim();
+            var field    = context.GetParameter<string>("field").Trim().ToLowerInvariant();
+            var value    = context.GetParameter<string>("value").Trim();
+
+            if (Database.GetTodoByShortKey(shortKey) == null)
+            {
+                context.AddError($"Task '{shortKey}' not found");
+                return;
+            }
+
+            switch (field)
+            {
+                case "status":
+                {
+                    var status = Statuses.FirstOrDefault(s => s.Equals(value, StringComparison.OrdinalIgnoreCase));
+                    if (status == null) { context.AddError($"Invalid status '{value}'. Use: {string.Join(", ", Statuses)}"); return; }
+                    Database.UpdateTodo(shortKey, status: status);
+                    break;
+                }
+                case "priority":
+                {
+                    var priority = Priorities.FirstOrDefault(p => p.Equals(value, StringComparison.OrdinalIgnoreCase));
+                    if (priority == null) { context.AddError($"Invalid priority '{value}'. Use: {string.Join(", ", Priorities)}"); return; }
+                    Database.UpdateTodo(shortKey, priority: priority);
+                    break;
+                }
+                case "title":   Database.UpdateTodo(shortKey, title: value);   break;
+                case "project": Database.UpdateTodo(shortKey, project: value); break;
+                case "context": Database.UpdateTodo(shortKey, context: value); break;
+                case "due":
+                {
+                    if (!DateTime.TryParse(value, out var dueDate))
+                    { context.AddError($"Invalid date '{value}'. Use e.g. 2026-12-31"); return; }
+                    Database.UpdateTodo(shortKey, dueDate: dueDate);
+                    break;
+                }
+                default:
+                    context.AddError($"Unknown field: {field}");
+                    return;
+            }
+
+            context.Parameters["action"] = "task_updated";
+        }
+    }
+}

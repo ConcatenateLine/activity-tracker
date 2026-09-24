@@ -150,6 +150,12 @@ namespace ActivityTracker
             NoteDialog.ShowSingle(_database, null, _trayIcon);
         }
 
+        private void ShowTodoWindow()
+        {
+            if (_database == null) return;
+            TodoWindow.ShowSingle(_database);
+        }
+
         protected override void ExitThreadCore()
         {
             if (_hotkeyWindow != null)
@@ -202,6 +208,7 @@ namespace ActivityTracker
                 {
                     case Keys.N: ShowNoteDialog(); break;
                     case Keys.A: ShowResumeWindow(); break;
+                    case Keys.T: ShowTodoWindow(); break;
                     case Keys.L: System.Diagnostics.Process.Start("explorer.exe", _appDataPath); break;
                     case Keys.X: Application.Exit(); break;
                 }

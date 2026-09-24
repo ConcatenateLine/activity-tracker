@@ -33,6 +33,19 @@ namespace ActivityTracker.UI
         public static Color Divider { get; private set; }
         public static bool IsLight { get; private set; }
 
+        // TODO-specific colors
+        public static Color PriorityCritical { get; private set; }
+        public static Color PriorityHigh { get; private set; }
+        public static Color PriorityMedium { get; private set; }
+        public static Color PriorityLow { get; private set; }
+        public static Color StatusTodo { get; private set; }
+        public static Color StatusInProgress { get; private set; }
+        public static Color StatusReview { get; private set; }
+        public static Color StatusCompleted { get; private set; }
+        public static Color StatusArchived { get; private set; }
+        public static Color ProjectTag { get; private set; }
+        public static Color ContextTag { get; private set; }
+
         public const int CornerRadius = 14;
 
         /// <summary>Fired when the theme changes so open windows can repaint.</summary>
@@ -63,6 +76,19 @@ namespace ActivityTracker.UI
                 CopyBackground = Color.FromArgb(240, 240, 240);
                 HoverText = Color.FromArgb(49, 100, 114);
                 Divider = Color.FromArgb(190, 190, 190);
+
+                // TODO colors - light theme
+                PriorityCritical = Color.FromArgb(220, 53, 69); // Red
+                PriorityHigh = Color.FromArgb(255, 193, 7); // Orange/Yellow
+                PriorityMedium = Color.FromArgb(255, 193, 7); // Yellow
+                PriorityLow = Color.FromArgb(108, 117, 125); // Gray
+                StatusTodo = Color.FromArgb(108, 117, 125); // Gray
+                StatusInProgress = Color.FromArgb(13, 202, 240); // Blue
+                StatusReview = Color.FromArgb(255, 193, 7); // Yellow
+                StatusCompleted = Color.FromArgb(25, 135, 84); // Green
+                StatusArchived = Color.FromArgb(108, 117, 125); // Gray
+                ProjectTag = Color.FromArgb(102, 16, 242); // Purple
+                ContextTag = Color.FromArgb(32, 201, 151); // Teal
             }
             else
             {
@@ -80,6 +106,19 @@ namespace ActivityTracker.UI
                 CopyBackground = Color.FromArgb(54, 55, 56);
                 HoverText = Color.FromArgb(104, 193, 200);
                 Divider = Color.FromArgb(64, 64, 64);
+
+                // TODO colors - dark theme
+                PriorityCritical = Color.FromArgb(220, 53, 69); // Red
+                PriorityHigh = Color.FromArgb(255, 193, 7); // Orange/Yellow
+                PriorityMedium = Color.FromArgb(255, 193, 7); // Yellow
+                PriorityLow = Color.FromArgb(108, 117, 125); // Gray
+                StatusTodo = Color.FromArgb(108, 117, 125); // Gray
+                StatusInProgress = Color.FromArgb(13, 202, 240); // Blue
+                StatusReview = Color.FromArgb(255, 193, 7); // Yellow
+                StatusCompleted = Color.FromArgb(25, 135, 84); // Green
+                StatusArchived = Color.FromArgb(108, 117, 125); // Gray
+                ProjectTag = Color.FromArgb(102, 16, 242); // Purple
+                ContextTag = Color.FromArgb(32, 201, 151); // Teal
             }
 
             ThemeChanged?.Invoke();

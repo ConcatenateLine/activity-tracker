@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ActivityTracker.Database
 {
+#nullable enable
     public class SQLiteDatabase
     {
         private readonly string _dbPath;
@@ -52,10 +53,27 @@ namespace ActivityTracker.Database
                         SourceApp TEXT NOT NULL
                     );
 
+                    CREATE TABLE Todos (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ShortKey TEXT UNIQUE NOT NULL,
+                        Title TEXT NOT NULL,
+                        Status TEXT NOT NULL,
+                        Priority TEXT NOT NULL,
+                        Project TEXT,
+                        Context TEXT,
+                        CreatedDate DATETIME NOT NULL,
+                        DueDate DATETIME,
+                        CompletedDate DATETIME,
+                        Description TEXT
+                    );
+
                     CREATE INDEX idx_commands_timestamp ON Commands(Timestamp DESC);
                     CREATE INDEX idx_notes_timestamp ON Notes(Timestamp DESC);
                     CREATE INDEX idx_apps_timestamp ON AppActivity(Timestamp DESC);
                     CREATE INDEX idx_copy_timestamp ON CopyActions(Timestamp DESC);
+                    CREATE INDEX idx_todos_status ON Todos(Status);
+                    CREATE INDEX idx_todos_priority ON Todos(Priority);
+                    CREATE INDEX idx_todos_shortkey ON Todos(ShortKey);
                 ";
                 command.ExecuteNonQuery();
             }
@@ -63,6 +81,8 @@ namespace ActivityTracker.Database
             {
                 // Migration: Add CopyActions table if it doesn't exist (for existing databases)
                 EnsureCopyActionsTableExists();
+                // Migration: Add Todos table if it doesn't exist (for existing databases)
+                EnsureTodosTableExists();
             }
         }
         
@@ -96,6 +116,49 @@ namespace ActivityTracker.Database
                 );
                 
                 CREATE INDEX idx_copy_timestamp ON CopyActions(Timestamp DESC);
+            ";
+            createCommand.ExecuteNonQuery();
+        }
+
+        private void EnsureTodosTableExists()
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            // Check if Todos table exists
+            using var checkCommand = connection.CreateCommand();
+            checkCommand.CommandText = @"
+                SELECT name FROM sqlite_master 
+                WHERE type='table' AND name='Todos'
+            ";
+
+            var tableName = checkCommand.ExecuteScalar();
+            if (tableName != null)
+            {
+                // Table already exists
+                return;
+            }
+
+            // Create the missing table
+            using var createCommand = connection.CreateCommand();
+            createCommand.CommandText = @"
+                CREATE TABLE Todos (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ShortKey TEXT UNIQUE NOT NULL,
+                    Title TEXT NOT NULL,
+                    Status TEXT NOT NULL,
+                    Priority TEXT NOT NULL,
+                    Project TEXT,
+                    Context TEXT,
+                    CreatedDate DATETIME NOT NULL,
+                    DueDate DATETIME,
+                    CompletedDate DATETIME,
+                    Description TEXT
+                );
+
+                CREATE INDEX idx_todos_status ON Todos(Status);
+                CREATE INDEX idx_todos_priority ON Todos(Priority);
+                CREATE INDEX idx_todos_shortkey ON Todos(ShortKey);
             ";
             createCommand.ExecuteNonQuery();
         }
@@ -301,6 +364,231 @@ namespace ActivityTracker.Database
 
             return copies;
         }
+
+        public void AddTodo(string shortKey, string title, string status, string priority,
+            string? project, string? context, DateTime createdDate, DateTime? dueDate,
+            DateTime? completedDate, string? description)
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO Todos (ShortKey, Title, Status, Priority, Project, Context, CreatedDate, DueDate, CompletedDate, Description)
+                VALUES (@shortKey, @title, @status, @priority, @project, @context, @createdDate, @dueDate, @completedDate, @description)
+            ";
+            command.Parameters.AddWithValue("@shortKey", shortKey);
+            command.Parameters.AddWithValue("@title", title);
+            command.Parameters.AddWithValue("@status", status);
+            command.Parameters.AddWithValue("@priority", priority);
+            command.Parameters.AddWithValue("@project", project ?? (object)DBNull.Value);
+            command.Parameters.AddWithValue("@context", context ?? (object)DBNull.Value);
+            command.Parameters.AddWithValue("@createdDate", createdDate.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@dueDate", dueDate?.ToString("yyyy-MM-dd HH:mm:ss") ?? (object)DBNull.Value);
+            command.Parameters.AddWithValue("@completedDate", completedDate?.ToString("yyyy-MM-dd HH:mm:ss") ?? (object)DBNull.Value);
+            command.Parameters.AddWithValue("@description", description ?? (object)DBNull.Value);
+            command.ExecuteNonQuery();
+        }
+
+        public List<TodoEntry> GetTodos(string? statusFilter = null, string? priorityFilter = null, 
+            string? projectFilter = null, string? contextFilter = null)
+        {
+            var todos = new List<TodoEntry>();
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            var whereClause = "WHERE 1=1";
+            if (!string.IsNullOrEmpty(statusFilter))
+                whereClause += " AND Status = @status COLLATE NOCASE";
+            if (!string.IsNullOrEmpty(priorityFilter))
+                whereClause += " AND Priority = @priority COLLATE NOCASE";
+            if (!string.IsNullOrEmpty(projectFilter))
+                whereClause += " AND Project = @project COLLATE NOCASE";
+            if (!string.IsNullOrEmpty(contextFilter))
+                whereClause += " AND Context = @context COLLATE NOCASE";
+
+            using var command = connection.CreateCommand();
+            command.CommandText = $@"
+                SELECT Id, ShortKey, Title, Status, Priority, Project, Context, CreatedDate, DueDate, CompletedDate, Description
+                FROM Todos
+                {whereClause}
+                ORDER BY CreatedDate DESC
+            ";
+
+            if (!string.IsNullOrEmpty(statusFilter))
+                command.Parameters.AddWithValue("@status", statusFilter);
+            if (!string.IsNullOrEmpty(priorityFilter))
+                command.Parameters.AddWithValue("@priority", priorityFilter);
+            if (!string.IsNullOrEmpty(projectFilter))
+                command.Parameters.AddWithValue("@project", projectFilter);
+            if (!string.IsNullOrEmpty(contextFilter))
+                command.Parameters.AddWithValue("@context", contextFilter);
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                todos.Add(new TodoEntry
+                {
+                    Id = reader.GetInt32(0),
+                    ShortKey = reader.GetString(1),
+                    Title = reader.GetString(2),
+                    Status = reader.GetString(3),
+                    Priority = reader.GetString(4),
+                    Project = reader.IsDBNull(5) ? null : reader.GetString(5),
+                    Context = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    CreatedDate = DateTime.Parse(reader.GetString(7)),
+                    DueDate = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8)),
+                    CompletedDate = reader.IsDBNull(9) ? null : DateTime.Parse(reader.GetString(9)),
+                    Description = reader.IsDBNull(10) ? null : reader.GetString(10)
+                });
+            }
+
+            return todos;
+        }
+
+        public TodoEntry? GetTodoByShortKey(string shortKey)
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT Id, ShortKey, Title, Status, Priority, Project, Context, CreatedDate, DueDate, CompletedDate, Description
+                FROM Todos
+                WHERE ShortKey = @shortKey COLLATE NOCASE
+            ";
+            command.Parameters.AddWithValue("@shortKey", shortKey);
+
+            using var reader = command.ExecuteReader();
+            if (reader.Read())
+            {
+                return new TodoEntry
+                {
+                    Id = reader.GetInt32(0),
+                    ShortKey = reader.GetString(1),
+                    Title = reader.GetString(2),
+                    Status = reader.GetString(3),
+                    Priority = reader.GetString(4),
+                    Project = reader.IsDBNull(5) ? null : reader.GetString(5),
+                    Context = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    CreatedDate = DateTime.Parse(reader.GetString(7)),
+                    DueDate = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8)),
+                    CompletedDate = reader.IsDBNull(9) ? null : DateTime.Parse(reader.GetString(9)),
+                    Description = reader.IsDBNull(10) ? null : reader.GetString(10)
+                };
+            }
+
+            return null;
+        }
+
+        public void UpdateTodo(string shortKey, string? title = null, string? status = null, 
+            string? priority = null, string? project = null, string? context = null, 
+            DateTime? dueDate = null, DateTime? completedDate = null, string? description = null)
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            var updates = new List<string>();
+            var parameters = new List<SqliteParameter>();
+
+            if (title != null)
+            {
+                updates.Add("Title = @title");
+                parameters.Add(new SqliteParameter("@title", title));
+            }
+            if (status != null)
+            {
+                updates.Add("Status = @status");
+                parameters.Add(new SqliteParameter("@status", status));
+
+                // Keep CompletedDate in sync unless the caller passed one explicitly
+                if (completedDate == null)
+                {
+                    if (status.Equals("Completed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        updates.Add("CompletedDate = @autoCompleted");
+                        parameters.Add(new SqliteParameter("@autoCompleted", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")));
+                    }
+                    else
+                    {
+                        updates.Add("CompletedDate = NULL");
+                    }
+                }
+            }
+            if (priority != null)
+            {
+                updates.Add("Priority = @priority");
+                parameters.Add(new SqliteParameter("@priority", priority));
+            }
+            if (project != null)
+            {
+                updates.Add("Project = @project");
+                parameters.Add(new SqliteParameter("@project", project ?? (object)DBNull.Value));
+            }
+            if (context != null)
+            {
+                updates.Add("Context = @context");
+                parameters.Add(new SqliteParameter("@context", context ?? (object)DBNull.Value));
+            }
+            if (dueDate != null)
+            {
+                updates.Add("DueDate = @dueDate");
+                parameters.Add(new SqliteParameter("@dueDate", dueDate?.ToString("yyyy-MM-dd HH:mm:ss") ?? (object)DBNull.Value));
+            }
+            if (completedDate != null)
+            {
+                updates.Add("CompletedDate = @completedDate");
+                parameters.Add(new SqliteParameter("@completedDate", completedDate?.ToString("yyyy-MM-dd HH:mm:ss") ?? (object)DBNull.Value));
+            }
+            if (description != null)
+            {
+                updates.Add("Description = @description");
+                parameters.Add(new SqliteParameter("@description", description ?? (object)DBNull.Value));
+            }
+
+            if (updates.Count == 0) return;
+
+            using var command = connection.CreateCommand();
+            command.CommandText = $@"
+                UPDATE Todos
+                SET {string.Join(", ", updates)}
+                WHERE ShortKey = @shortKey COLLATE NOCASE
+            ";
+            command.Parameters.AddRange(parameters.ToArray());
+            command.Parameters.AddWithValue("@shortKey", shortKey);
+            command.ExecuteNonQuery();
+        }
+
+        public void DeleteTodo(string shortKey)
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                DELETE FROM Todos
+                WHERE ShortKey = @shortKey COLLATE NOCASE
+            ";
+            command.Parameters.AddWithValue("@shortKey", shortKey);
+            command.ExecuteNonQuery();
+        }
+
+        public bool ShortKeyExists(string shortKey)
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT COUNT(*)
+                FROM Todos
+                WHERE ShortKey = @shortKey COLLATE NOCASE
+            ";
+            command.Parameters.AddWithValue("@shortKey", shortKey);
+
+            var count = Convert.ToInt32(command.ExecuteScalar());
+            return count > 0;
+        }
     }
 
     public class CommandEntry
@@ -329,6 +617,21 @@ namespace ActivityTracker.Database
         public DateTime Timestamp { get; set; }
         public string Text { get; set; } = string.Empty;
         public string SourceApp { get; set; } = string.Empty;
+    }
+
+    public class TodoEntry
+    {
+        public int Id { get; set; }
+        public string ShortKey { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public string Priority { get; set; } = string.Empty;
+        public string? Project { get; set; }
+        public string? Context { get; set; }
+        public DateTime CreatedDate { get; set; }
+        public DateTime? DueDate { get; set; }
+        public DateTime? CompletedDate { get; set; }
+        public string? Description { get; set; }
     }
 }
 
