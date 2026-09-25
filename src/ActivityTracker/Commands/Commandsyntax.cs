@@ -1,8 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Linq;
 using ActivityTracker.Commands;
+
 
 namespace ActivityTracker.UI
 {
@@ -94,8 +96,15 @@ namespace ActivityTracker.UI
                     if (words.Count > 1) TokenizeFieldAndValue(words, 1, FilterTypes, tokens);
                     break;
                 case "REMOVE":
+                    // if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Key);
+                    break;
+                case "SHOW":
                     if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Key);
                     break;
+                case "DETAILS":
+                    if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Project);
+                    break;
+
                 // Any other command keeps the default color after the command word
             }
 
@@ -246,4 +255,27 @@ namespace ActivityTracker.UI
                 c.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase) ||
                 c.Aliases.Any(a => a.StartsWith(name, StringComparison.OrdinalIgnoreCase)));
     }
+
+    /// <summary>Single source of truth for section colors (input box and detail views).</summary>
+    public static class SyntaxPalette
+    {
+        public static Color Get(SyntaxKind kind, Color background, Color fallback)
+        {
+            bool dark = background.GetBrightness() < 0.5f;
+ 
+            switch (kind)
+            {
+                case SyntaxKind.Command:  return dark ? Color.FromArgb(96, 165, 250)  : Color.FromArgb(0, 102, 204);   // blue
+                case SyntaxKind.Priority: return dark ? Color.FromArgb(251, 146, 60)  : Color.FromArgb(217, 119, 6);   // orange
+                case SyntaxKind.Project:  return dark ? Color.FromArgb(167, 139, 250) : Color.FromArgb(124, 58, 237);  // purple
+                case SyntaxKind.Context:  return dark ? Color.FromArgb(196, 148, 98)  : Color.FromArgb(139, 90, 43);   // brown
+                case SyntaxKind.Due:      return dark ? Color.FromArgb(74, 222, 128)  : Color.FromArgb(22, 163, 74);   // green
+                case SyntaxKind.Key:      return dark ? Color.FromArgb(45, 212, 191)  : Color.FromArgb(13, 148, 136);  // teal
+                case SyntaxKind.Status:   return dark ? Color.FromArgb(244, 114, 182) : Color.FromArgb(219, 39, 119);  // pink
+                case SyntaxKind.Error:    return dark ? Color.FromArgb(248, 113, 113) : Color.FromArgb(220, 38, 38);   // red
+                default:                  return fallback;
+            }
+        }
+    }
+
 }

@@ -1,13 +1,16 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
+using ActivityTracker.Database;
 using System.Runtime.InteropServices;
 using ActivityTracker.Win32;
-using ActivityTracker.Database;
 using ActivityTracker.Commands;
+
+
 using Timer = System.Windows.Forms.Timer;
 
 namespace ActivityTracker.UI
@@ -16,10 +19,8 @@ namespace ActivityTracker.UI
     /// A borderless, top-center notch-style TODO window similar to ResumeNotification.
     /// Displays tasks with command-line interface for task management.
     /// </summary>
-    public class TodoWindow : Form
+    public partial class TodoWindow : Form
     {
-    #nullable enable
-
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_NOMOVE = 0x0002;
@@ -77,10 +78,551 @@ namespace ActivityTracker.UI
         private AutocompleteDropdown? _autocompleteDropdown;
         private Panel? _commandPanel;
 
+        private string? _searchText;
+        private string _sortMode = "smart";   // smart | due | priority | created | key
+        private const int MaxVisibleTasks = 12;
+
         // == Singleton pattern for TodoWindow ==
         private static TodoWindow? _currentInstance;
 
         private readonly ToolTip _toolTip = new() { InitialDelay = 400, AutoPopDelay = 8000 };
+
+        private enum ViewMode { List, Task, Project }
+ 
+        private ViewMode _view = ViewMode.List;
+        private string? _viewTaskKey;
+        private string? _viewProject;
+
+        // Shared fonts (never disposed on purpose: they live as long as the app)
+        private static readonly Font FontTitle     = new("Segoe UI Semibold", 11f, FontStyle.Bold);
+        private static readonly Font FontTileValue = new("Segoe UI Semibold", 11f, FontStyle.Bold);
+        private static readonly Font FontBold      = new("Segoe UI Semibold", 8f, FontStyle.Bold);
+        private static readonly Font FontBody      = new("Segoe UI", 8.5f);
+        private static readonly Font FontSmall     = new("Segoe UI", 7.5f);
+
+        // ── Navigation ────────────────────────────────────────────────────────────
+ 
+        private void ShowTask(string shortKey)
+        {
+            _view = ViewMode.Task;
+            _viewTaskKey = shortKey;
+            RefreshContent();
+        }
+ 
+        private void ShowProject(string project)
+        {
+            _view = ViewMode.Project;
+            _viewProject = project;
+            RefreshContent();
+        }
+ 
+        private void GoBackToList()
+        {
+            _view = ViewMode.List;
+            RefreshContent();
+        }
+
+        /// <summary>Falls back to the list when the task/project being shown no longer exists.</summary>
+        private void EnsureValidView()
+        {
+            if (_view == ViewMode.Task &&
+                (string.IsNullOrEmpty(_viewTaskKey) || _database.GetTodoByShortKey(_viewTaskKey) == null))
+                _view = ViewMode.List;
+ 
+            if (_view == ViewMode.Project &&
+                (string.IsNullOrEmpty(_viewProject) || _database.GetTodos(null, null, _viewProject, null).Count == 0))
+                _view = ViewMode.List;
+        }
+ 
+        private string GetViewTitle() => _view switch
+        {
+            ViewMode.Task => $"Task {_viewTaskKey}",
+            ViewMode.Project => $"Project {_viewProject}",
+            _ => "Tasks"
+        };
+
+        // ── Task details ──────────────────────────────────────────────────────────
+ 
+        private Panel? BuildTaskDetailCard(int x, int y, int width)
+        {
+            if (string.IsNullOrEmpty(_viewTaskKey)) return null;
+            var todo = _database.GetTodoByShortKey(_viewTaskKey);
+            if (todo == null) return null;
+ 
+            var now = DateTime.Now;
+            var timing = TodoMetrics.ForTask(todo, now);
+            bool completed = TodoMetrics.IsCompleted(todo);
+            bool archived = TodoMetrics.IsArchived(todo);
+            bool hasDescription = !string.IsNullOrWhiteSpace(todo.Description);
+            int inner = width - CardPadding * 2;
+ 
+            var card = CreateCard(new Rectangle(x, y, width, hasDescription ? 278 : 210));
+            AddBackLink(card);
+ 
+            // Title
+            card.Controls.Add(MakeLabel(todo.Title, FontTitle, UiStyle.TextPrimary,
+                new Rectangle(CardPadding, 34, inner, 26)));
+ 
+            // Key · priority · status · project · context
+            int bx = CardPadding;
+            int keyW = TextRenderer.MeasureText(todo.ShortKey, FontBold).Width;
+            card.Controls.Add(MakeLabel(todo.ShortKey, FontBold, UiStyle.TextSecondary,
+                new Rectangle(bx, 64, keyW, 18), ContentAlignment.MiddleLeft, null, false));
+            bx += keyW + 8;
+ 
+            bx = AddBadge(card, todo.Priority.ToUpper(), DetailPriorityColor(todo.Priority), bx, 64) + 6;
+            bx = AddBadge(card, GetStatusShort(todo.Status), DetailStatusColor(todo.Status), bx, 64) + 12;
+ 
+            var project = todo.Project;
+            if (!string.IsNullOrWhiteSpace(project))
+            {
+                bx = AddChip(card, "+" + project,
+                    SyntaxPalette.Get(SyntaxKind.Project, UiStyle.CardBackground, UiStyle.TextPrimary),
+                    bx, 64, () => ShowProject(project!)) + 10;
+            }
+ 
+            var context = todo.Context;
+            if (!string.IsNullOrWhiteSpace(context))
+            {
+                AddChip(card, "@" + context,
+                    SyntaxPalette.Get(SyntaxKind.Context, UiStyle.CardBackground, UiStyle.TextPrimary),
+                    bx, 64, null);
+            }
+ 
+            // Timeline
+            card.Controls.Add(MakeLabel("TIMELINE", FontSmall, UiStyle.TextSecondary,
+                new Rectangle(CardPadding, 94, inner, 16)));
+ 
+            int third = inner / 3;
+            card.Controls.Add(MakeLabel("Created " + TodoMetrics.FormatDate(todo.CreatedDate), FontSmall,
+                UiStyle.TextSecondary, new Rectangle(CardPadding, 126, third, 16)));
+ 
+            if (todo.DueDate.HasValue && timing.ElapsedFraction.HasValue)
+            {
+                Color barColor = UiStyle.StatusInProgress;
+                if (completed)
+                    barColor = (timing.DaysEarlyLate ?? 0) >= 0 ? UiStyle.StatusCompleted : UiStyle.PriorityCritical;
+                else if ((timing.DaysToDue ?? 0) < 0)
+                    barColor = UiStyle.PriorityCritical;
+ 
+                card.Controls.Add(MakeBar(new Rectangle(CardPadding, 114, inner, 8),
+                    Math.Min(1.0, timing.ElapsedFraction.Value), barColor));
+ 
+                card.Controls.Add(MakeLabel("Due " + TodoMetrics.FormatDate(todo.DueDate.Value), FontSmall,
+                    UiStyle.TextSecondary, new Rectangle(CardPadding + third * 2, 126, third, 16),
+                    ContentAlignment.MiddleRight));
+            }
+            else
+            {
+                card.Controls.Add(MakeLabel("No due date", FontSmall, UiStyle.TextSecondary,
+                    new Rectangle(CardPadding + third * 2, 126, third, 16), ContentAlignment.MiddleRight));
+            }
+ 
+            if (completed && todo.CompletedDate.HasValue)
+            {
+                card.Controls.Add(MakeLabel("Completed " + TodoMetrics.FormatDate(todo.CompletedDate.Value), FontSmall,
+                    UiStyle.StatusCompleted, new Rectangle(CardPadding + third, 126, third, 16),
+                    ContentAlignment.MiddleCenter));
+            }
+ 
+            // Tiles: age/duration · planned · remaining/result
+            string t1v, t1c, t2v, t2c, t3v, t3c;
+            Color t3color = UiStyle.TextPrimary;
+ 
+            if (completed)
+            {
+                t1v = timing.Duration.HasValue ? TodoMetrics.Human(timing.Duration.Value) : "—";
+                t1c = "took";
+            }
+            else
+            {
+                t1v = timing.Age.HasValue ? TodoMetrics.Human(timing.Age.Value) : "—";
+                t1c = archived ? "age" : "open for";
+            }
+ 
+            t2v = timing.Planned.HasValue ? TodoMetrics.Human(timing.Planned.Value) : "—";
+            t2c = "planned";
+ 
+            if (completed)
+            {
+                if (timing.DaysEarlyLate is int diff)
+                {
+                    if (diff > 0)      { t3v = $"{diff} d"; t3c = "early"; t3color = UiStyle.StatusCompleted; }
+                    else if (diff == 0) { t3v = "On time";   t3c = "finished on the due day"; t3color = UiStyle.StatusCompleted; }
+                    else               { t3v = $"{-diff} d"; t3c = "late"; t3color = UiStyle.PriorityCritical; }
+                }
+                else { t3v = "—"; t3c = "no due date"; }
+            }
+            else if (archived)
+            {
+                t3v = "—"; t3c = "archived";
+            }
+            else if (timing.DaysToDue is int left)
+            {
+                if (left > 0)       { t3v = $"{left} d"; t3c = "left"; }
+                else if (left == 0) { t3v = "Today";     t3c = "due"; t3color = UiStyle.PriorityMedium; }
+                else                { t3v = $"{-left} d"; t3c = "overdue"; t3color = UiStyle.PriorityCritical; }
+            }
+            else { t3v = "—"; t3c = "no due date"; }
+ 
+            int tileW = (inner - 16) / 3;
+            AddTile(card, CardPadding, 150, tileW, t1v, t1c, UiStyle.TextPrimary);
+            AddTile(card, CardPadding + tileW + 8, 150, tileW, t2v, t2c, UiStyle.TextPrimary);
+            AddTile(card, CardPadding + (tileW + 8) * 2, 150, tileW, t3v, t3c, t3color);
+ 
+            // Description
+            if (hasDescription)
+            {
+                card.Controls.Add(MakeLabel("DESCRIPTION", FontSmall, UiStyle.TextSecondary,
+                    new Rectangle(CardPadding, 206, inner, 16)));
+                card.Controls.Add(MakeLabel(Truncate(todo.Description!.Trim(), 240), FontBody, UiStyle.TextPrimary,
+                    new Rectangle(CardPadding, 222, inner, 44), ContentAlignment.TopLeft));
+            }
+ 
+            return card;
+        }
+ 
+        // ── Project summary ───────────────────────────────────────────────────────
+ 
+        private Panel? BuildProjectSummaryCard(int x, int y, int width)
+        {
+            if (string.IsNullOrEmpty(_viewProject)) return null;
+ 
+            var tasks = _database.GetTodos(null, null, _viewProject, null);
+            if (tasks.Count == 0) return null;
+ 
+            var now = DateTime.Now;
+            var s = TodoMetrics.ForProject(tasks[0].Project ?? _viewProject, tasks, now);
+            int inner = width - CardPadding * 2;
+            int upcomingRows = Math.Max(1, s.Upcoming.Count);
+ 
+            var card = CreateCard(new Rectangle(x, y, width, 266 + upcomingRows * 24 + CardPadding));
+            AddBackLink(card);
+ 
+            // Schedule badge (top right)
+            var (scheduleText, scheduleColor) = s.Schedule switch
+            {
+                ProjectSchedule.Completed  => ("COMPLETED", UiStyle.StatusCompleted),
+                ProjectSchedule.OnTrack    => ("ON TRACK", UiStyle.StatusInProgress),
+                ProjectSchedule.Behind     => ("BEHIND SCHEDULE", UiStyle.PriorityCritical),
+                ProjectSchedule.NoDeadline => ("NO DEADLINE", UiStyle.StatusArchived),
+                _                          => ("NO ACTIVE TASKS", UiStyle.StatusArchived)
+            };
+            int badgeW = TextRenderer.MeasureText(scheduleText, FontBold).Width + 12;
+            AddBadge(card, scheduleText, scheduleColor, width - CardPadding - badgeW, 9);
+ 
+            // Name + progress
+            card.Controls.Add(MakeLabel("+" + s.Name, FontTitle,
+                SyntaxPalette.Get(SyntaxKind.Project, UiStyle.CardBackground, UiStyle.TextPrimary),
+                new Rectangle(CardPadding, 34, inner / 2, 26)));
+ 
+            int pct = (int)Math.Round(s.Progress * 100);
+            card.Controls.Add(MakeLabel($"{s.Completed}/{s.Active} done · {pct}%", FontBold, UiStyle.TextPrimary,
+                new Rectangle(CardPadding + inner / 2, 34, inner / 2, 26), ContentAlignment.MiddleRight));
+ 
+            card.Controls.Add(MakeBar(new Rectangle(CardPadding, 64, inner, 10), s.Progress, UiStyle.StatusCompleted));
+ 
+            // Status legend
+            var legend = new (string Name, int Count, Color Color)[]
+            {
+                ("Todo",        s.Todo,       UiStyle.StatusTodo),
+                ("In progress", s.InProgress, UiStyle.StatusInProgress),
+                ("Review",      s.Review,     UiStyle.StatusReview),
+                ("Completed",   s.Completed,  UiStyle.StatusCompleted),
+                ("Archived",    s.Archived,   UiStyle.StatusArchived)
+            };
+            int itemW = inner / legend.Length;
+            for (int i = 0; i < legend.Length; i++)
+            {
+                int ix = CardPadding + i * itemW;
+                var dot = new Panel { Location = new Point(ix, 86), Size = new Size(8, 8), BackColor = legend[i].Color };
+                UiStyle.ApplyRoundedRegion(dot, 4);
+                card.Controls.Add(dot);
+                card.Controls.Add(MakeLabel($"{legend[i].Name} {legend[i].Count}", FontSmall, UiStyle.TextSecondary,
+                    new Rectangle(ix + 12, 81, itemW - 14, 18)));
+            }
+ 
+            // Tiles: overdue · due soon · avg completion · duration
+            int tileW = (inner - 24) / 4;
+            AddTile(card, CardPadding, 108, tileW, s.Overdue.ToString(), "overdue",
+                s.Overdue > 0 ? UiStyle.PriorityCritical : UiStyle.TextPrimary);
+            AddTile(card, CardPadding + (tileW + 8), 108, tileW, s.DueSoon.ToString(), "due in 7 days",
+                s.DueSoon > 0 ? UiStyle.PriorityMedium : UiStyle.TextPrimary);
+            AddTile(card, CardPadding + (tileW + 8) * 2, 108, tileW,
+                s.AvgCompletion.HasValue ? TodoMetrics.Human(s.AvgCompletion.Value) : "—", "avg. to complete",
+                UiStyle.TextPrimary);
+ 
+            string durationValue = "—";
+            string durationCaption = "duration";
+            if (s.Start.HasValue)
+            {
+                if (s.Finished && s.FinishedOn.HasValue)
+                {
+                    durationValue = TodoMetrics.Human(s.FinishedOn.Value - s.Start.Value);
+                    durationCaption = "total duration";
+                }
+                else
+                {
+                    durationValue = TodoMetrics.Human(now - s.Start.Value);
+                    durationCaption = "running for";
+                }
+            }
+            AddTile(card, CardPadding + (tileW + 8) * 3, 108, tileW, durationValue, durationCaption, UiStyle.TextPrimary);
+ 
+            // Timeline
+            card.Controls.Add(MakeLabel("TIMELINE", FontSmall, UiStyle.TextSecondary,
+                new Rectangle(CardPadding, 164, inner, 16)));
+ 
+            int third = inner / 3;
+            if (s.Start.HasValue)
+            {
+                card.Controls.Add(MakeLabel("Started " + TodoMetrics.FormatDate(s.Start.Value), FontSmall,
+                    UiStyle.TextSecondary, new Rectangle(CardPadding, 196, third, 16)));
+            }
+ 
+            if (s.PlannedEnd.HasValue && s.Start.HasValue)
+            {
+                Color barColor = s.Schedule == ProjectSchedule.Completed ? UiStyle.StatusCompleted
+                               : s.Schedule == ProjectSchedule.Behind ? UiStyle.PriorityCritical
+                               : UiStyle.StatusInProgress;
+                double fraction = s.Finished ? 1.0 : Math.Min(1.0, s.TimeElapsed ?? 0);
+ 
+                card.Controls.Add(MakeBar(new Rectangle(CardPadding, 184, inner, 8), fraction, barColor));
+ 
+                card.Controls.Add(MakeLabel("Ends " + TodoMetrics.FormatDate(s.PlannedEnd.Value), FontSmall,
+                    UiStyle.TextSecondary, new Rectangle(CardPadding + third * 2, 196, third, 16),
+                    ContentAlignment.MiddleRight));
+ 
+                string middle;
+                Color middleColor = UiStyle.TextSecondary;
+                if (s.Finished)
+                {
+                    middle = s.FinishedOn.HasValue ? "Finished " + TodoMetrics.FormatDate(s.FinishedOn.Value) : "Finished";
+                    middleColor = UiStyle.StatusCompleted;
+                }
+                else if (s.DaysLeft is int daysLeft)
+                {
+                    if (daysLeft >= 0) middle = $"{daysLeft} d left";
+                    else { middle = $"Overdue by {-daysLeft} d"; middleColor = UiStyle.PriorityCritical; }
+                }
+                else middle = "";
+ 
+                card.Controls.Add(MakeLabel(middle, FontSmall, middleColor,
+                    new Rectangle(CardPadding + third, 196, third, 16), ContentAlignment.MiddleCenter));
+            }
+            else
+            {
+                card.Controls.Add(MakeLabel("No due dates set", FontSmall, UiStyle.TextSecondary,
+                    new Rectangle(CardPadding + third * 2, 196, third, 16), ContentAlignment.MiddleRight));
+            }
+ 
+            // Open tasks by priority
+            card.Controls.Add(MakeLabel("Open by priority", FontSmall, UiStyle.TextSecondary,
+                new Rectangle(CardPadding, 221, 96, 18)));
+ 
+            int px = CardPadding + 100;
+            foreach (var priority in TodoMetrics.PriorityOrder)
+            {
+                s.OpenByPriority.TryGetValue(priority, out int count);
+                px = AddBadge(card, $"{priority} {count}",
+                    count > 0 ? DetailPriorityColor(priority) : UiStyle.StatusArchived, px, 221) + 6;
+            }
+ 
+            // Next up
+            card.Controls.Add(MakeLabel("NEXT UP", FontSmall, UiStyle.TextSecondary,
+                new Rectangle(CardPadding, 248, inner, 16)));
+ 
+            int ry = 266;
+            if (s.Upcoming.Count == 0)
+            {
+                card.Controls.Add(MakeLabel("No open tasks", FontBody, UiStyle.TextSecondary,
+                    new Rectangle(CardPadding, ry, inner, 22)));
+            }
+            else
+            {
+                foreach (var t in s.Upcoming)
+                {
+                    card.Controls.Add(BuildUpcomingRow(t, new Rectangle(CardPadding, ry, inner, 22)));
+                    ry += 24;
+                }
+            }
+ 
+            return card;
+        }
+ 
+        private Panel BuildUpcomingRow(TodoEntry todo, Rectangle bounds)
+        {
+            var row = new Panel
+            {
+                Location = bounds.Location,
+                Size = bounds.Size,
+                BackColor = UiStyle.CardBackground,
+                Cursor = Cursors.Hand
+            };
+ 
+            Color dueColor = UiStyle.TextSecondary;
+            string dueText = todo.DueDate.HasValue
+                ? FormatDue(todo.DueDate.Value, todo.Status, out dueColor)   // from the task-row code
+                : "no due date";
+ 
+            var keyLabel = MakeLabel(todo.ShortKey, FontBold, UiStyle.TextSecondary, new Rectangle(0, 0, 50, 22));
+ 
+            var prio = MakeLabel(todo.Priority.Substring(0, 1).ToUpper(), FontSmall, Color.White,
+                new Rectangle(54, 4, 16, 14), ContentAlignment.MiddleCenter, DetailPriorityColor(todo.Priority), false);
+            UiStyle.ApplyRoundedRegion(prio, 3);
+ 
+            var title = MakeLabel(todo.Title, FontBody, UiStyle.TextPrimary,
+                new Rectangle(78, 0, bounds.Width - 78 - 96, 22));
+ 
+            var due = MakeLabel(dueText, FontSmall, dueColor,
+                new Rectangle(bounds.Width - 92, 0, 92, 22), ContentAlignment.MiddleRight);
+ 
+            row.Controls.AddRange(new Control[] { keyLabel, prio, title, due });
+ 
+            var plain = new[] { keyLabel, title, due };
+            row.MouseEnter += (s, e) =>
+            {
+                row.BackColor = UiStyle.HoverBackground;
+                foreach (var l in plain) l.BackColor = UiStyle.HoverBackground;
+            };
+            row.MouseLeave += (s, e) =>
+            {
+                row.BackColor = UiStyle.CardBackground;
+                foreach (var l in plain) l.BackColor = UiStyle.CardBackground;
+            };
+ 
+            // Open that task (deferred: the click happens inside a control that RefreshContent disposes)
+            EventHandler open = (s, e) => BeginInvoke(new Action(() => ShowTask(todo.ShortKey)));
+            row.Click += open;
+            foreach (Control child in row.Controls) child.Click += open;
+ 
+            return row;
+        }
+ 
+        // ── Small UI helpers ──────────────────────────────────────────────────────
+ 
+        private void AddBackLink(Panel card)
+        {
+            var back = MakeLabel("←  Back to list  (Esc)", FontBold, UiStyle.TextSecondary,
+                new Rectangle(CardPadding, 8, 170, 20), ContentAlignment.MiddleLeft, null, false);
+            back.Cursor = Cursors.Hand;
+            back.MouseEnter += (s, e) => back.ForeColor = UiStyle.TextPrimary;
+            back.MouseLeave += (s, e) => back.ForeColor = UiStyle.TextSecondary;
+            back.Click += (s, e) => BeginInvoke(new Action(GoBackToList));
+            card.Controls.Add(back);
+        }
+ 
+        private static Label MakeLabel(string text, Font font, Color color, Rectangle bounds,
+            ContentAlignment align = ContentAlignment.MiddleLeft, Color? back = null, bool ellipsis = true)
+        {
+            return new Label
+            {
+                Text = text,
+                Font = font,
+                ForeColor = color,
+                BackColor = back ?? UiStyle.CardBackground,
+                Location = bounds.Location,
+                Size = bounds.Size,
+                TextAlign = align,
+                AutoEllipsis = ellipsis,
+                UseMnemonic = false          // titles may contain '&'
+            };
+        }
+ 
+        /// <summary>Colored rounded badge. Returns its right edge.</summary>
+        private static int AddBadge(Panel card, string text, Color back, int x, int y)
+        {
+            int w = TextRenderer.MeasureText(text, FontBold).Width + 12;
+            var badge = MakeLabel(text, FontBold, Color.White, new Rectangle(x, y, w, 18),
+                ContentAlignment.MiddleCenter, back, false);
+            UiStyle.ApplyRoundedRegion(badge, 4);
+            card.Controls.Add(badge);
+            return x + w;
+        }
+ 
+        /// <summary>Colored text chip (+project / @context), optionally clickable. Returns its right edge.</summary>
+        private int AddChip(Panel card, string text, Color color, int x, int y, Action? onClick)
+        {
+            int w = TextRenderer.MeasureText(text, FontBody).Width;
+            var chip = MakeLabel(text, FontBody, color, new Rectangle(x, y, w, 18),
+                ContentAlignment.MiddleLeft, null, false);
+ 
+            if (onClick != null)
+            {
+                chip.Cursor = Cursors.Hand;
+                chip.Click += (s, e) => BeginInvoke(onClick);
+            }
+ 
+            card.Controls.Add(chip);
+            return x + w;
+        }
+ 
+        private static void AddTile(Panel card, int x, int y, int w, string value, string caption, Color valueColor)
+        {
+            var tile = new Panel
+            {
+                Location = new Point(x, y),
+                Size = new Size(w, 48),
+                BackColor = UiStyle.BackgroundAlt
+            };
+            UiStyle.ApplyRoundedRegion(tile, 8);
+ 
+            tile.Controls.Add(MakeLabel(value, FontTileValue, valueColor,
+                new Rectangle(10, 4, w - 20, 24), ContentAlignment.MiddleLeft, UiStyle.BackgroundAlt));
+            tile.Controls.Add(MakeLabel(caption, FontSmall, UiStyle.TextSecondary,
+                new Rectangle(10, 27, w - 20, 16), ContentAlignment.MiddleLeft, UiStyle.BackgroundAlt));
+ 
+            card.Controls.Add(tile);
+        }
+ 
+        private static Panel MakeBar(Rectangle bounds, double fraction, Color fill)
+        {
+            var bar = new Panel
+            {
+                Location = bounds.Location,
+                Size = bounds.Size,
+                BackColor = UiStyle.CardBackground
+            };
+ 
+            bar.Paint += (s, e) =>
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+ 
+                var track = new Rectangle(0, 0, bar.Width - 1, bar.Height - 1);
+                int radius = Math.Max(1, track.Height / 2);
+ 
+                using (var trackBrush = new SolidBrush(UiStyle.BackgroundAlt))
+                using (var trackPath = UiStyle.RoundedRectPath(track, radius))
+                    g.FillPath(trackBrush, trackPath);
+ 
+                if (fraction <= 0) return;
+ 
+                int fillW = Math.Max(track.Height, (int)(track.Width * Math.Min(1.0, fraction)));
+                using var fillBrush = new SolidBrush(fill);
+                using var fillPath = UiStyle.RoundedRectPath(new Rectangle(0, 0, fillW, track.Height), radius);
+                g.FillPath(fillBrush, fillPath);
+            };
+ 
+            return bar;
+        }
+ 
+        private static Color DetailPriorityColor(string priority) => priority.ToLowerInvariant() switch
+        {
+            "critical" => UiStyle.PriorityCritical,
+            "high"     => UiStyle.PriorityHigh,
+            "medium"   => UiStyle.PriorityMedium,
+            _          => UiStyle.PriorityLow
+        };
+ 
+        private static Color DetailStatusColor(string status) => status.ToLowerInvariant() switch
+        {
+            "inprogress" => UiStyle.StatusInProgress,
+            "review"     => UiStyle.StatusReview,
+            "completed"  => UiStyle.StatusCompleted,
+            "archived"   => UiStyle.StatusArchived,
+            _            => UiStyle.StatusTodo
+        };
 
         public static void ShowSingle(SQLiteDatabase database)
         {
@@ -102,9 +644,60 @@ namespace ActivityTracker.UI
             _currentInstance.ShowSlide();
         }
 
+        private List<TodoEntry> GetVisibleTasks(out int totalMatching)
+        {
+            var tasks = _database.GetTodos(_statusFilter, _priorityFilter, _projectFilter, _contextFilter);
+
+            if (!string.IsNullOrWhiteSpace(_searchText))
+            {
+                tasks = tasks.Where(t =>
+                    t.Title.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(t.Description) &&
+                    t.Description.Contains(_searchText, StringComparison.OrdinalIgnoreCase))
+                ).ToList();
+            }
+
+            tasks = SortTasks(tasks);
+            totalMatching = tasks.Count;
+            return tasks.Take(MaxVisibleTasks).ToList();
+        }
+
+        private List<TodoEntry> SortTasks(List<TodoEntry> tasks)
+        {
+            static int StatusGroup(TodoEntry t) =>
+                t.Status.Equals("Archived", StringComparison.OrdinalIgnoreCase) ? 2 :
+                t.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+
+            static int PriorityRank(string p)
+            {
+                var i = Array.FindIndex(TodoMetrics.PriorityOrder, x => x.Equals(p, StringComparison.OrdinalIgnoreCase));
+                return i < 0 ? TodoMetrics.PriorityOrder.Length : i;
+            }
+
+            return _sortMode switch
+            {
+                "due" => tasks.OrderBy(t => t.DueDate.HasValue ? 0 : 1)
+                            .ThenBy(t => t.DueDate ?? DateTime.MaxValue).ToList(),
+
+                "priority" => tasks.OrderBy(t => PriorityRank(t.Priority))
+                                    .ThenBy(t => t.CreatedDate).ToList(),
+
+                "created" => tasks.OrderByDescending(t => t.CreatedDate).ToList(),
+
+                "key" => tasks.OrderBy(t => t.ShortKey, StringComparer.OrdinalIgnoreCase).ToList(),
+
+                // "smart" (default): open work first, soonest due date first, then priority
+                _ => tasks.OrderBy(t => StatusGroup(t))
+                        .ThenBy(t => t.DueDate.HasValue ? 0 : 1)
+                        .ThenBy(t => t.DueDate ?? DateTime.MaxValue)
+                        .ThenBy(t => PriorityRank(t.Priority)).ToList()
+            };
+        }
+
         public TodoWindow(SQLiteDatabase database)
         {
             _database = database;
+            CommandAutocomplete.SetDatabase(_database);
             UiStyle.ThemeChanged += OnThemeChanged;
 
             this.FormBorderStyle = FormBorderStyle.None;
@@ -143,6 +736,13 @@ namespace ActivityTracker.UI
                 if (_autocompleteDropdown?.Visible == true)
                 {
                     _autocompleteDropdown.Hide();   // first Esc closes the popup only
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    return;
+                }
+                if (_view != ViewMode.List)
+                {
+                    GoBackToList();
                     e.Handled = true;
                     e.SuppressKeyPress = true;
                     return;
@@ -217,7 +817,9 @@ namespace ActivityTracker.UI
 
         private void BuildContent()
         {
+            EnsureValidView();
             int y = 0;
+            int RowGap = 2;
             int contentX = NotchTopInset + OuterPadding;
             int contentWidth = ExpandedWidth - (NotchTopInset * 2) - (OuterPadding * 2);
 
@@ -247,7 +849,7 @@ namespace ActivityTracker.UI
 
             var title = new Label
             {
-                Text = "Tasks",
+                Text = GetViewTitle(),
                 Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
                 ForeColor = UiStyle.TextPrimary,
                 Location = new Point(38, 0),
@@ -264,16 +866,33 @@ namespace ActivityTracker.UI
 
             y = NotchBarHeight + CardGap;
 
+            Panel? detailCard = _view switch
+            {
+                ViewMode.Task    => BuildTaskDetailCard(contentX, y, contentWidth),
+                ViewMode.Project => BuildProjectSummaryCard(contentX, y, contentWidth),
+                _ => null
+            };
+            if (detailCard != null)
+            {
+                this.Controls.Add(detailCard);
+                _expandedControls.Add(detailCard);
+                y += detailCard.Height + CardGap;
+                _expandedHeight = y + OuterPadding + CommandInputHeight;
+                return;
+            }
+            _view = ViewMode.List;
+
             // Task list area
-            var todos = _database.GetTodos(_statusFilter, _priorityFilter, _projectFilter, _contextFilter);
-            int taskListHeight = Math.Min(400, 38 + Math.Max(1, todos.Count) * 28 + CardPadding);
+            // var todos = _database.GetTodos(_statusFilter, _priorityFilter, _projectFilter, _contextFilter);
+            var visibleTasks = GetVisibleTasks(out int totalMatching);
+            int taskListHeight = Math.Min(400, 38 + Math.Max(1, visibleTasks.Count) * 28 + CardPadding);
 
             var taskListCard = CreateCard(new Rectangle(contentX, y, contentWidth, taskListHeight));
             var header = AddCardHeader(taskListCard, BuildScopeText());
             AddProgressIndicator(taskListCard, header);
 
             int taskY = 34;
-            if (todos.Count == 0)
+            if (visibleTasks.Count == 0)
             {
                 var emptyLabel = new Label
                 {
@@ -289,11 +908,32 @@ namespace ActivityTracker.UI
             }
             else
             {
-                foreach (var todo in todos.Take(12))
+                // foreach (var todo in todos.Take(12))
+                // {
+                //     var taskPanel = CreateTaskItem(todo, new Point(CardPadding, taskY), taskListCard.Width - CardPadding * 2);
+                //     taskListCard.Controls.Add(taskPanel);
+                //     taskY += 28;
+                // }
+                foreach (var todo in visibleTasks)
                 {
-                    var taskPanel = CreateTaskItem(todo, new Point(CardPadding, taskY), taskListCard.Width - CardPadding * 2);
-                    taskListCard.Controls.Add(taskPanel);
-                    taskY += 28;
+                    var item = CreateTaskItem(todo, new Point(CardPadding, taskY), taskListCard.Width - CardPadding * 2);
+                    taskListCard.Controls.Add(item);
+                    taskY += item.Height + RowGap;   // use whatever spacing constant you already have here
+                }
+
+                if (totalMatching > visibleTasks.Count)
+                {
+                    var more = new Label
+                    {
+                        Text = $"+{totalMatching - visibleTasks.Count} more — refine with /FILTER or /FIND",
+                        Font = new Font("Segoe UI", 7.5f, FontStyle.Italic),
+                        ForeColor = UiStyle.TextSecondary,
+                        BackColor = UiStyle.CardBackground,
+                        Location = new Point(CardPadding, taskY + RowGap),
+                        Size = new Size(contentWidth, 18)
+                    };
+                    taskListCard.Controls.Add(more);
+                    taskY += 20;
                 }
             }
 
@@ -446,6 +1086,10 @@ namespace ActivityTracker.UI
                 panel.BackColor = UiStyle.CardBackground;
                 foreach (var l in hoverLabels) l.BackColor = UiStyle.CardBackground;
             };
+
+            EventHandler openDetails = (s, e) => BeginInvoke(new Action(() => ShowTask(todo.ShortKey)));
+            panel.Click += openDetails;
+            foreach (Control child in panel.Controls) child.Click += openDetails;
 
             return panel;
         }
@@ -726,6 +1370,8 @@ namespace ActivityTracker.UI
                                 break;
                         }
                     }
+                    _view = ViewMode.List;
+
                     RefreshContent();
                     break;
                 case "task_added":
@@ -733,15 +1379,36 @@ namespace ActivityTracker.UI
                 case "task_updated":
                     RefreshContent();
                     break;
+                case "show_task":
+                    if (context.HasParameter("shortkey"))
+                        ShowTask(context.GetParameter<string>("shortkey"));
+                    break;
+                case "show_project":
+                    if (context.HasParameter("project"))
+                        ShowProject(context.GetParameter<string>("project"));
+                    break;
+                case "apply_search":
+                    _searchText = context.GetParameter<string>("text");
+                    _view = ViewMode.List;
+                    RefreshContent();
+                    break;
+                case "apply_sort":
+                    _sortMode = context.GetParameter<string>("mode");
+                    _view = ViewMode.List;
+                    RefreshContent();
+                    break;
             }
         }
 
         private void ClearFilters()
         {
+            _view = ViewMode.List;
+
             _statusFilter = null;
             _priorityFilter = null;
             _projectFilter = null;
             _contextFilter = null;
+            _searchText = null;
             RefreshContent();
         }
 
@@ -861,6 +1528,8 @@ namespace ActivityTracker.UI
             if (_priorityFilter != null) parts.Add($"priority {_priorityFilter}");
             if (_projectFilter != null)  parts.Add($"project {_projectFilter}");
             if (_contextFilter != null)  parts.Add($"context {_contextFilter}");
+            if (_searchText != null) parts.Add($"matching \"{_searchText}\"");
+            if (_sortMode != "smart") parts.Add($"sorted by {_sortMode}");
 
             return parts.Count == 0 ? "Tasks · all" : "Tasks · " + string.Join(" · ", parts);
         }
@@ -869,11 +1538,19 @@ namespace ActivityTracker.UI
         {
             // Status filter is ignored on purpose (it would make the bar trivially 0% or 100%)
             var scope = _database.GetTodos(null, _priorityFilter, _projectFilter, _contextFilter)
-                .Where(t => !t.Status.Equals("Archived", StringComparison.OrdinalIgnoreCase))
-                .ToList();
+                .Where(t => !t.Status.Equals("Archived", StringComparison.OrdinalIgnoreCase));
 
-            int done = scope.Count(t => t.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase));
-            return (done, scope.Count);
+            if (!string.IsNullOrWhiteSpace(_searchText))
+            {
+                scope = scope.Where(t =>
+                    t.Title.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(t.Description) &&
+                    t.Description.Contains(_searchText, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            var list = scope.ToList();
+            int done = list.Count(t => t.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase));
+            return (done, list.Count);
         }
 
         private void AddProgressIndicator(Panel card, Label header)

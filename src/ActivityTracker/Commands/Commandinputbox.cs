@@ -43,23 +43,7 @@ namespace ActivityTracker.UI
 
         // ── Colors ────────────────────────────────────────────────────────────────
 
-        private Color ColorFor(SyntaxKind kind)
-        {
-            bool dark = BackColor.GetBrightness() < 0.5f;
-
-            return kind switch
-            {
-                SyntaxKind.Command  => dark ? Color.FromArgb(96, 165, 250)  : Color.FromArgb(0, 102, 204),   // blue
-                SyntaxKind.Priority => dark ? Color.FromArgb(251, 146, 60)  : Color.FromArgb(217, 119, 6),   // orange
-                SyntaxKind.Project  => dark ? Color.FromArgb(167, 139, 250) : Color.FromArgb(124, 58, 237),  // purple
-                SyntaxKind.Context  => dark ? Color.FromArgb(196, 148, 98)  : Color.FromArgb(139, 90, 43),   // brown
-                SyntaxKind.Due      => dark ? Color.FromArgb(74, 222, 128)  : Color.FromArgb(22, 163, 74),   // green
-                SyntaxKind.Key      => dark ? Color.FromArgb(45, 212, 191)  : Color.FromArgb(13, 148, 136),  // teal
-                SyntaxKind.Status   => dark ? Color.FromArgb(244, 114, 182) : Color.FromArgb(219, 39, 119),  // pink
-                SyntaxKind.Error    => dark ? Color.FromArgb(248, 113, 113) : Color.FromArgb(220, 38, 38),   // red
-                _                   => ForeColor
-            };
-        }
+        private Color ColorFor(SyntaxKind kind) => SyntaxPalette.Get(kind, BackColor, ForeColor);   
 
         private void OnThemeChanged()
         {

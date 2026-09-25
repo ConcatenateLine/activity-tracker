@@ -1,7 +1,9 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using ActivityTracker.Commands;
+using ActivityTracker.Database;
 
 namespace ActivityTracker.UI
 {
@@ -24,6 +26,10 @@ namespace ActivityTracker.UI
     {
         private static readonly string[] Priorities = { "Critical", "High", "Medium", "Low" };
         private static readonly string[] Statuses = { "Todo", "InProgress", "Review", "Completed", "Archived" };
+        private static SQLiteDatabase? _database;
+        /// <summary>Call once, when the database connection is available (e.g. from TodoWindow's constructor).</summary>
+        public static void SetDatabase(SQLiteDatabase database) => _database = database;
+
 
         public static List<AutocompleteSuggestion> GetSuggestions(string input, int cursorPosition)
         {
@@ -121,7 +127,7 @@ namespace ActivityTracker.UI
                     result.Partial = partial;
                 }
             }
-            else if (commandMetadata.Parameters.Count > 0)
+            else if (completedArgs >= commandMetadata.Parameters.Count && commandMetadata.Parameters.Count > 0)
             {
                 // Past last defined param — try to give value suggestions for the last param
                 var lastParam = commandMetadata.Parameters[^1];
@@ -142,6 +148,15 @@ namespace ActivityTracker.UI
         {
             // Always offer value suggestions for these well-known param names
             if (paramName == "priority" || paramName == "status" || paramName == "field" || paramName == "type")
+                return true;
+
+            // Task keys (UPDATE, REMOVE, SHOW) and project names (DETAILS, and ADD's +project slot)
+            // are looked up from the database rather than a fixed list.
+            if (paramName == "shortkey" || paramName == "project")
+                return true;
+
+            // SORT's mode is a small fixed list, same treatment as priority/status
+            if (paramName == "mode")
                 return true;
 
             // For FILTER/UPDATE: the last "value" param depends on the preceding arg
@@ -301,10 +316,126 @@ namespace ActivityTracker.UI
                         });
                     }
                 }
+            } 
+            else if (resolvedParam == "mode")
+            {
+                var modes = new[] { "smart", "due", "priority", "created", "key" };
+                foreach (var m in modes)
+                {
+                    if (string.IsNullOrEmpty(partial) || m.StartsWith(partial, StringComparison.OrdinalIgnoreCase))
+                    {
+                        suggestions.Add(new AutocompleteSuggestion
+                        {
+                            Text = m,
+                            Description = "Sort order",
+                            Type = SuggestionType.Value,
+                            RelevanceScore = CalculateRelevanceScore(m, partial, SuggestionType.Value)
+                        });
+                    }
+                }
             }
+            else if (resolvedParam == "shortkey")
+            {
+                suggestions.AddRange(GetShortKeySuggestions(partial));
+            }
+            else if (resolvedParam == "project")
+            {
+                suggestions.AddRange(GetProjectSuggestions(partial));
+            }
+
 
             return suggestions.OrderByDescending(s => s.RelevanceScore).ToList();
         }
+
+         // ── Database-backed suggestions ──────────────────────────────────────────
+ 
+        private static List<AutocompleteSuggestion> GetShortKeySuggestions(string partial)
+        {
+            var suggestions = new List<AutocompleteSuggestion>();
+            if (_database == null) return suggestions;
+ 
+            List<TodoEntry> tasks;
+            try
+            {
+                tasks = _database.GetTodos(null, null, null, null);
+            }
+            catch
+            {
+                return suggestions; // never let a lookup failure break typing
+            }
+ 
+            var matches = tasks
+                .Where(t => string.IsNullOrEmpty(partial) || t.ShortKey.StartsWith(partial, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(StatusRank)
+                .ThenByDescending(t => CalculateRelevanceScore(t.ShortKey, partial, SuggestionType.Value))
+                .Take(8);
+ 
+            foreach (var t in matches)
+            {
+                // Open tasks rank above completed, which rank above archived
+                var penalty = StatusRank(t) switch { 1 => 2, 2 => 5, _ => 0 };
+ 
+                suggestions.Add(new AutocompleteSuggestion
+                {
+                    Text = t.ShortKey,
+                    Description = $"{Truncate(t.Title, 28)} · {t.Status}",
+                    Type = SuggestionType.Value,
+                    RelevanceScore = CalculateRelevanceScore(t.ShortKey, partial, SuggestionType.Value) - penalty
+                });
+            }
+ 
+            return suggestions;
+ 
+            static int StatusRank(TodoEntry t) =>
+                t.Status.Equals("Archived", StringComparison.OrdinalIgnoreCase) ? 2 :
+                t.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        }
+ 
+        private static List<AutocompleteSuggestion> GetProjectSuggestions(string partial)
+        {
+            var suggestions = new List<AutocompleteSuggestion>();
+            if (_database == null) return suggestions;
+ 
+            List<TodoEntry> tasks;
+            try
+            {
+                tasks = _database.GetTodos(null, null, null, null);
+            }
+            catch
+            {
+                return suggestions;
+            }
+ 
+            var groups = tasks
+                .Where(t => !string.IsNullOrWhiteSpace(t.Project))
+                .GroupBy(t => t.Project!, StringComparer.OrdinalIgnoreCase)
+                .Where(g => string.IsNullOrEmpty(partial) || g.Key.StartsWith(partial, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(g => CalculateRelevanceScore(g.Key, partial, SuggestionType.Value))
+                .Take(8);
+ 
+            foreach (var g in groups)
+            {
+                int open = g.Count(t => !t.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase)
+                                      && !t.Status.Equals("Archived", StringComparison.OrdinalIgnoreCase));
+ 
+                suggestions.Add(new AutocompleteSuggestion
+                {
+                    Text = g.Key,
+                    Description = $"{g.Count()} tasks · {open} open",
+                    Type = SuggestionType.Value,
+                    RelevanceScore = CalculateRelevanceScore(g.Key, partial, SuggestionType.Value)
+                });
+            }
+ 
+            return suggestions;
+        }
+ 
+        private static string Truncate(string text, int maxLength)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length <= maxLength) return text;
+            return text.Substring(0, Math.Max(0, maxLength - 1)) + "…";
+        }
+
 
         private static int CalculateRelevanceScore(string text, string partial, SuggestionType type)
         {
