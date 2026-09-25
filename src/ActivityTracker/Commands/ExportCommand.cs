@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using ActivityTracker.Database;
 
 namespace ActivityTracker.Commands
@@ -67,20 +68,23 @@ namespace ActivityTracker.Commands
 
         // ── CSV ───────────────────────────────────────────────────────────────────
 
-        private static string ToCsv(List<TodoEntry> tasks)
+        private string ToCsv(List<TodoEntry> tasks)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("ShortKey,Title,Status,Priority,Project,Context,CreatedDate,DueDate,CompletedDate,Description");
+            sb.AppendLine("ShortKey,Title,Status,Priority,Project,Context,CreatedDate,DueDate,CompletedDate,Description,Comments");
 
             foreach (var t in tasks.OrderBy(x => x.CreatedDate))
             {
+                var notes = Database?.GetTodoNotes(t.ShortKey) ?? new List<TodoNote>();
+                var commentsJson = SerializeNotesToJson(notes);
                 sb.AppendLine(string.Join(",",
                     Csv(t.ShortKey), Csv(t.Title), Csv(t.Status), Csv(t.Priority),
                     Csv(t.Project ?? ""), Csv(t.Context ?? ""),
                     Csv(t.CreatedDate.ToString("yyyy-MM-dd HH:mm")),
                     Csv(t.DueDate?.ToString("yyyy-MM-dd") ?? ""),
                     Csv(t.CompletedDate?.ToString("yyyy-MM-dd HH:mm") ?? ""),
-                    Csv(t.Description ?? "")));
+                    Csv(t.Description ?? ""),
+                    Csv(commentsJson)));
             }
 
             return sb.ToString();
@@ -95,7 +99,7 @@ namespace ActivityTracker.Commands
 
         // ── Markdown ──────────────────────────────────────────────────────────────
 
-        private static string ToMarkdown(string project, List<TodoEntry> tasks)
+        private string ToMarkdown(string project, List<TodoEntry> tasks)
         {
             var now = DateTime.Now;
             var active = tasks.Where(t => !t.Status.Equals("Archived", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -130,11 +134,13 @@ namespace ActivityTracker.Commands
 
             sb.AppendLine("## Tasks");
             sb.AppendLine();
-            sb.AppendLine("| Key | Title | Status | Priority | Context | Due | Completed |");
-            sb.AppendLine("|---|---|---|---|---|---|---|");
+            sb.AppendLine("| Key | Title | Status | Priority | Context | Due | Completed | Comments |");
+            sb.AppendLine("|---|---|---|---|---|---|---|---|");
 
             foreach (var t in tasks.OrderBy(x => x.CreatedDate))
             {
+                var notes = Database?.GetTodoNotes(t.ShortKey) ?? new List<TodoNote>();
+                var commentsJson = SerializeNotesToJson(notes);
                 sb.AppendLine("| " + string.Join(" | ",
                     t.ShortKey,
                     MdEscape(t.Title),
@@ -142,13 +148,24 @@ namespace ActivityTracker.Commands
                     t.Priority,
                     t.Context ?? "",
                     t.DueDate?.ToString("yyyy-MM-dd") ?? "",
-                    t.CompletedDate?.ToString("yyyy-MM-dd") ?? "") + " |");
+                    t.CompletedDate?.ToString("yyyy-MM-dd") ?? "",
+                    MdEscape(commentsJson)) + " |");
             }
 
             return sb.ToString();
         }
 
         private static string MdEscape(string value) => value.Replace("|", "\\|");
+
+        private static string SerializeNotesToJson(List<TodoNote> notes)
+        {
+            var serialized = notes.Select(n => new
+            {
+                text = n.Text,
+                date = n.CreatedDate.ToString("yyyy-MM-dd HH:mm")
+            });
+            return JsonSerializer.Serialize(serialized);
+        }
 
         private static string SanitizeFileName(string name)
         {
