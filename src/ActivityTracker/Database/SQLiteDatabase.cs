@@ -67,6 +67,13 @@ namespace ActivityTracker.Database
                         Description TEXT
                     );
 
+                    CREATE TABLE TodoNotes (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ShortKey TEXT NOT NULL,
+                        Text TEXT NOT NULL,
+                        CreatedDate DATETIME NOT NULL
+                    );
+
                     CREATE INDEX idx_commands_timestamp ON Commands(Timestamp DESC);
                     CREATE INDEX idx_notes_timestamp ON Notes(Timestamp DESC);
                     CREATE INDEX idx_apps_timestamp ON AppActivity(Timestamp DESC);
@@ -74,6 +81,7 @@ namespace ActivityTracker.Database
                     CREATE INDEX idx_todos_status ON Todos(Status);
                     CREATE INDEX idx_todos_priority ON Todos(Priority);
                     CREATE INDEX idx_todos_shortkey ON Todos(ShortKey);
+                    CREATE INDEX idx_todonotes_shortkey ON TodoNotes(ShortKey);
                 ";
                 command.ExecuteNonQuery();
             }
@@ -83,7 +91,36 @@ namespace ActivityTracker.Database
                 EnsureCopyActionsTableExists();
                 // Migration: Add Todos table if it doesn't exist (for existing databases)
                 EnsureTodosTableExists();
+                EnsureTodoNotesTableExists();
             }
+        }
+
+        private void EnsureTodoNotesTableExists()
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var checkCommand = connection.CreateCommand();
+            checkCommand.CommandText = @"
+                SELECT name FROM sqlite_master 
+                WHERE type='table' AND name='TodoNotes'
+            ";
+
+            var tableName = checkCommand.ExecuteScalar();
+            if (tableName != null) return;
+
+            using var createCommand = connection.CreateCommand();
+            createCommand.CommandText = @"
+                CREATE TABLE TodoNotes (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ShortKey TEXT NOT NULL,
+                    Text TEXT NOT NULL,
+                    CreatedDate DATETIME NOT NULL
+                );
+
+                CREATE INDEX idx_todonotes_shortkey ON TodoNotes(ShortKey);
+            ";
+            createCommand.ExecuteNonQuery();
         }
         
         private void EnsureCopyActionsTableExists()
@@ -564,6 +601,11 @@ namespace ActivityTracker.Database
             using var connection = new SqliteConnection($"Data Source={_dbPath}");
             connection.Open();
 
+            using var noteCommand = connection.CreateCommand();
+            noteCommand.CommandText = "DELETE FROM TodoNotes WHERE ShortKey = @shortKey COLLATE NOCASE";
+            noteCommand.Parameters.AddWithValue("@shortKey", shortKey);
+            noteCommand.ExecuteNonQuery();
+
             using var command = connection.CreateCommand();
             command.CommandText = @"
                 DELETE FROM Todos
@@ -588,6 +630,52 @@ namespace ActivityTracker.Database
 
             var count = Convert.ToInt32(command.ExecuteScalar());
             return count > 0;
+        }
+
+        public void AddTodoNote(string shortKey, string text)
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO TodoNotes (ShortKey, Text, CreatedDate)
+                VALUES (@shortKey, @text, @createdDate)
+            ";
+            command.Parameters.AddWithValue("@shortKey", shortKey);
+            command.Parameters.AddWithValue("@text", text);
+            command.Parameters.AddWithValue("@createdDate", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.ExecuteNonQuery();
+        }
+
+        public List<TodoNote> GetTodoNotes(string shortKey)
+        {
+            var notes = new List<TodoNote>();
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT Id, ShortKey, Text, CreatedDate
+                FROM TodoNotes
+                WHERE ShortKey = @shortKey COLLATE NOCASE
+                ORDER BY CreatedDate ASC
+            ";
+            command.Parameters.AddWithValue("@shortKey", shortKey);
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                notes.Add(new TodoNote
+                {
+                    Id = reader.GetInt32(0),
+                    ShortKey = reader.GetString(1),
+                    Text = reader.GetString(2),
+                    CreatedDate = DateTime.Parse(reader.GetString(3))
+                });
+            }
+
+            return notes;
         }
     }
 
@@ -632,6 +720,14 @@ namespace ActivityTracker.Database
         public DateTime? DueDate { get; set; }
         public DateTime? CompletedDate { get; set; }
         public string? Description { get; set; }
+    }
+
+    public class TodoNote
+    {
+        public int Id { get; set; }
+        public string ShortKey { get; set; } = string.Empty;
+        public string Text { get; set; } = string.Empty;
+        public DateTime CreatedDate { get; set; }
     }
 }
 

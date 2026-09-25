@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace ActivityTracker.Commands
 {
     public class EnhancedCommandParser
     {
-        private static readonly string[] Priorities   = { "Critical", "High", "Medium", "Low" };
+        private static readonly string[] Priorities = { "Critical", "High", "Medium", "Low" };
         private static readonly string[] GreedyParams = { "value", "title", "text", "description" };
 
         public static CommandContext Parse(string input)
@@ -48,6 +49,8 @@ namespace ActivityTracker.Commands
 
             return context;
         }
+
+        // ── Argument parsing ──────────────────────────────────────────────────────
 
         private static void ParseArguments(string args, CommandMetadata metadata, CommandContext context)
         {
@@ -166,38 +169,70 @@ namespace ActivityTracker.Commands
             return raw;
         }
 
-        public static string GetHelpText()
+        // ── Help text ─────────────────────────────────────────────────────────────
+
+        // Grouping is cosmetic only: any command not listed here still shows up,
+        // under "Other", so a forgotten command is never silently missing from /HELP.
+        private static readonly (string Category, string[] Commands)[] Categories =
         {
-            var commands = CommandRegistry.GetAllCommands();
-            var helpText = "TODO Commands:\n\n";
+            ("Manage tasks",  new[] { "ADD", "UPDATE", "ARCHIVE", "REMOVE" }),
+            ("Notes",         new[] { "NOTE" }),
+            ("Find & filter", new[] { "FILTER", "FIND", "SORT", "CLEAR" }),
+            ("View details",  new[] { "SHOW", "DETAILS", "EXPORT" }),
+        };
 
-            foreach (var cmd in commands)
+         public static string GetHelpText()
+        {
+            var all = CommandRegistry.GetAllCommands();
+            var byName = all.ToDictionary(c => c.Name.ToUpperInvariant());
+            var shown = new HashSet<string>();
+            var sb = new StringBuilder();
+
+            sb.AppendLine("TODO Commands");
+            sb.AppendLine();
+
+            foreach (var (category, names) in Categories)
             {
-                helpText += $"/{cmd.Name} - {cmd.Description}\n";
-                foreach (var example in cmd.Examples)
-                {
-                    helpText += $"  Example: {example}\n";
-                }
+                var inCategory = names.Where(n => byName.ContainsKey(n)).Select(n => byName[n]).ToList();
+                if (inCategory.Count == 0) continue;
 
-                if (cmd.Parameters.Count > 0)
+                sb.AppendLine(category.ToUpperInvariant());
+                foreach (var cmd in inCategory)
                 {
-                    helpText += "  Parameters:\n";
-                    foreach (var param in cmd.Parameters)
-                    {
-                        var typeStr = param.Type switch
-                        {
-                            ParameterType.Required => "Required",
-                            ParameterType.Optional => "Optional",
-                            ParameterType.Flag => "Flag",
-                            _ => ""
-                        };
-                        helpText += $"    {param.Name} ({typeStr}): {param.Description}\n";
-                    }
+                    shown.Add(cmd.Name.ToUpperInvariant());
+                    AppendCommand(sb, cmd);
                 }
-                helpText += "\n";
+                sb.AppendLine();
             }
 
-            return helpText;
+            var uncategorized = all.Where(c => !shown.Contains(c.Name.ToUpperInvariant())).ToList();
+            if (uncategorized.Count > 0)
+            {
+                sb.AppendLine("OTHER");
+                foreach (var cmd in uncategorized)
+                    AppendCommand(sb, cmd);
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("SYNTAX");
+            sb.AppendLine("  +project           assign a project        @context   assign a context");
+            sb.AppendLine("  priority:X         set priority inline     due:YYYY-MM-DD   set a due date");
+            sb.AppendLine();
+            sb.AppendLine("Priority levels: Critical, High, Medium, Low");
+            sb.AppendLine("Status values:   Todo, InProgress, Review, Completed, Archived");
+
+            return sb.ToString();
+        }
+
+        private static void AppendCommand(StringBuilder sb, CommandMetadata cmd)
+        {
+            sb.Append("  /").Append(cmd.Name);
+            if (cmd.Aliases.Any())
+                sb.Append("  (or /").Append(string.Join(", /", cmd.Aliases)).Append(')');
+            sb.AppendLine(" - " + cmd.Description);
+
+            foreach (var example in cmd.Examples)
+                sb.AppendLine("      " + example);
         }
     }
 }

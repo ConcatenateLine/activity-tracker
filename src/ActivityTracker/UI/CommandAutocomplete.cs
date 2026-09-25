@@ -112,7 +112,7 @@ namespace ActivityTracker.UI
             {
                 var currentParam = commandMetadata.Parameters[completedArgs];
 
-                // If the parameter has known enumerated values, go straight to Value mode
+                // If the parameter has known enumerated/lookup values, go straight to Value mode
                 if (HasKnownValues(commandMetadata.Name, currentParam.Name, completedArgs, words))
                 {
                     result.ContextType = AutocompleteContextType.Value;
@@ -140,23 +140,21 @@ namespace ActivityTracker.UI
             return result;
         }
 
-        /// <summary>
-        /// Returns true when the parameter at the given position has a known fixed value set
-        /// (e.g. status/priority fields) so we can show value suggestions instead of name hints.
-        /// </summary>
+        /// Returns true when the parameter at the given position has a known, lookup-able value set
+        /// (enumerated fields, or task keys / project names pulled from the database) so we can show
+        /// value suggestions instead of name hints.
         private static bool HasKnownValues(string commandName, string paramName, int argIndex, string[] words)
         {
             // Always offer value suggestions for these well-known param names
             if (paramName == "priority" || paramName == "status" || paramName == "field" || paramName == "type")
                 return true;
 
-            // Task keys (UPDATE, REMOVE, SHOW) and project names (DETAILS, and ADD's +project slot)
-            // are looked up from the database rather than a fixed list.
+            // Task keys (UPDATE, REMOVE, SHOW, ARCHIVE) and project names (DETAILS, ADD's +project slot)
             if (paramName == "shortkey" || paramName == "project")
                 return true;
 
-            // SORT's mode is a small fixed list, same treatment as priority/status
-            if (paramName == "mode")
+            // /SORT's mode and /EXPORT's format are small fixed lists, same treatment as priority/status
+            if (paramName == "mode" || paramName == "format")
                 return true;
 
             // For FILTER/UPDATE: the last "value" param depends on the preceding arg
@@ -330,6 +328,22 @@ namespace ActivityTracker.UI
                             Description = "Sort order",
                             Type = SuggestionType.Value,
                             RelevanceScore = CalculateRelevanceScore(m, partial, SuggestionType.Value)
+                        });
+                    }
+                }
+            }
+            else if (resolvedParam == "format")
+            {
+                foreach (var f in new[] { "md", "csv" })
+                {
+                    if (string.IsNullOrEmpty(partial) || f.StartsWith(partial, StringComparison.OrdinalIgnoreCase))
+                    {
+                        suggestions.Add(new AutocompleteSuggestion
+                        {
+                            Text = f,
+                            Description = "Export format",
+                            Type = SuggestionType.Value,
+                            RelevanceScore = CalculateRelevanceScore(f, partial, SuggestionType.Value)
                         });
                     }
                 }

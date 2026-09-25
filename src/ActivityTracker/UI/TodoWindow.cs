@@ -9,6 +9,7 @@ using ActivityTracker.Database;
 using System.Runtime.InteropServices;
 using ActivityTracker.Win32;
 using ActivityTracker.Commands;
+using System.Diagnostics;
 
 
 using Timer = System.Windows.Forms.Timer;
@@ -155,8 +156,23 @@ namespace ActivityTracker.UI
             bool archived = TodoMetrics.IsArchived(todo);
             bool hasDescription = !string.IsNullOrWhiteSpace(todo.Description);
             int inner = width - CardPadding * 2;
- 
-            var card = CreateCard(new Rectangle(x, y, width, hasDescription ? 278 : 210));
+
+
+            // Notes: newest first, capped, with a "+N earlier" line for the rest
+            var notes = _database.GetTodoNotes(todo.ShortKey);
+            notes.Reverse();
+            const int MaxVisibleNotes = 4;
+            var visibleNotes = notes.Take(MaxVisibleNotes).ToList();
+            int extraNotes = notes.Count - visibleNotes.Count;
+
+            int baseContentEnd = hasDescription ? 266 : 198;
+            int notesY = baseContentEnd + 10;
+            int notesBodyHeight = notes.Count == 0 ? 20 : visibleNotes.Count * 22 + (extraNotes > 0 ? 18 : 0);
+            int cardHeight = notesY + 16 + notesBodyHeight + CardPadding;
+
+            var card = CreateCard(new Rectangle(x, y, width, cardHeight));
+
+            // var card = CreateCard(new Rectangle(x, y, width, hasDescription ? 278 : 210));
             AddBackLink(card);
  
             // Title
@@ -277,6 +293,35 @@ namespace ActivityTracker.UI
                     new Rectangle(CardPadding, 206, inner, 16)));
                 card.Controls.Add(MakeLabel(Truncate(todo.Description!.Trim(), 240), FontBody, UiStyle.TextPrimary,
                     new Rectangle(CardPadding, 222, inner, 44), ContentAlignment.TopLeft));
+            }
+
+            // Notes
+            card.Controls.Add(MakeLabel(notes.Count == 0 ? "NOTES" : $"NOTES ({notes.Count})", FontSmall,
+                UiStyle.TextSecondary, new Rectangle(CardPadding, notesY, inner, 16)));
+
+            int ny = notesY + 16;
+            if (notes.Count == 0)
+            {
+                card.Controls.Add(MakeLabel($"No notes yet · /NOTE {todo.ShortKey} <text>", FontBody,
+                    UiStyle.TextSecondary, new Rectangle(CardPadding, ny, inner, 20)));
+            }
+            else
+            {
+                foreach (var note in visibleNotes)
+                {
+                    card.Controls.Add(MakeLabel(Truncate(note.Text, 70), FontBody, UiStyle.TextPrimary,
+                        new Rectangle(CardPadding, ny, inner - 90, 20)));
+                    card.Controls.Add(MakeLabel(TodoMetrics.FormatDate(note.CreatedDate), FontSmall,
+                        UiStyle.TextSecondary, new Rectangle(CardPadding + inner - 90, ny, 90, 20),
+                        ContentAlignment.MiddleRight));
+                    ny += 22;
+                }
+
+                if (extraNotes > 0)
+                {
+                    card.Controls.Add(MakeLabel($"+{extraNotes} earlier note{(extraNotes == 1 ? "" : "s")}",
+                        FontSmall, UiStyle.TextSecondary, new Rectangle(CardPadding, ny, inner, 18)));
+                }
             }
  
             return card;
@@ -1397,6 +1442,27 @@ namespace ActivityTracker.UI
                     _view = ViewMode.List;
                     RefreshContent();
                     break;
+                case "note_added":
+                    if(context.HasParameter("shortkey"))
+                        ShowTask(context.GetParameter<string>("shortkey"));
+                break;
+                case "export_done":
+                {
+                    var path = context.GetParameter<string>("path");
+                    var result = MessageBox.Show(this, $"Exported to:\n{path}\n\nOpen the containing folder?",
+                        "Export Complete", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                    if (result == DialogResult.Yes)
+                    {
+                        try { Process.Start("explorer.exe", $"/select,\"{path}\""); }
+                        catch { /* best effort */ }
+                        Dismiss();
+                    }
+                    else
+                    {
+                        FocusInput();
+                    }
+                    break;
+                }
             }
         }
 
