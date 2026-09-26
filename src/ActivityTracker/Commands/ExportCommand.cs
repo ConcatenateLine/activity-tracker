@@ -134,8 +134,8 @@ namespace ActivityTracker.Commands
 
             sb.AppendLine("## Tasks");
             sb.AppendLine();
-            sb.AppendLine("| Key | Title | Status | Priority | Context | Due | Completed | Comments |");
-            sb.AppendLine("|---|---|---|---|---|---|---|---|");
+            sb.AppendLine("| Key | Title | Status | Priority | Context | Due | Completed | Comments | Description |");
+            sb.AppendLine("|---|---|---|---|---|---|---|---|---|");
 
             foreach (var t in tasks.OrderBy(x => x.CreatedDate))
             {
@@ -149,13 +149,19 @@ namespace ActivityTracker.Commands
                     t.Context ?? "",
                     t.DueDate?.ToString("yyyy-MM-dd") ?? "",
                     t.CompletedDate?.ToString("yyyy-MM-dd") ?? "",
-                    MdEscape(commentsJson)) + " |");
+                    MdEscape(commentsJson),
+                    MdEscapeDesc(t.Description ?? "")) + " |");
             }
 
             return sb.ToString();
         }
 
         private static string MdEscape(string value) => value.Replace("|", "\\|");
+
+                // Markdown table cells can't contain raw newlines or unescaped pipes
+        private static string MdEscapeDesc(string value) =>
+            value.Replace("|", "\\|").Replace("\r\n", " ").Replace("\n", " ").Replace("\r", " ");
+
 
         private static string SerializeNotesToJson(List<TodoNote> notes)
         {
@@ -165,6 +171,12 @@ namespace ActivityTracker.Commands
                 date = n.CreatedDate.ToString("yyyy-MM-dd HH:mm")
             });
             return JsonSerializer.Serialize(serialized);
+        }
+
+        private static string Truncate(string value, int maxLength)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length <= maxLength) return value;
+            return value.Substring(0, Math.Max(0, maxLength - 1)) + "…";
         }
 
         private static string SanitizeFileName(string name)

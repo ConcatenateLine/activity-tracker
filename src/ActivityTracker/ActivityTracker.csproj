@@ -38,5 +38,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\Icons\*.png" />
+    <EmbeddedResource Include="Resources\Fonts\*.ttf" />
   </ItemGroup>
 </Project>

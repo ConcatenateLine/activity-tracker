@@ -18,6 +18,9 @@ namespace ActivityTracker.UI
         Project,   // +project
         Context,   // @context
         Due,       // due:2026-12-31
+        
+        Description, // desc:... (ADD) / description value (UPDATE) — spans multiple words
+
         Error      // unknown command / invalid value
     }
 
@@ -43,8 +46,8 @@ namespace ActivityTracker.UI
     public static class CommandSyntax
     {
         private static readonly string[] Priorities   = { "Critical", "High", "Medium", "Low" };
-        private static readonly string[] Statuses     = { "Todo", "InProgress", "Review", "Completed", "Archived" };
-        private static readonly string[] UpdateFields = { "status", "priority", "title", "project", "context", "due" };
+        private static readonly string[] Statuses     = { "Todo", "InProgress", "Review", "Completed", "Archived" };        
+        private static readonly string[] UpdateFields = { "status", "priority", "title", "project", "context", "due", "description" };
         private static readonly string[] FilterTypes  = { "status", "priority", "project", "context" };
 
         private sealed class Word
@@ -101,9 +104,16 @@ namespace ActivityTracker.UI
                 case "SHOW":
                     if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Key);
                     break;
-                case "DETAILS":
+                case "ARCHIVE":
+                case "NOTE":
+                    // Task key colored; free-text after it (e.g. the note itself) stays default
                     if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Project);
                     break;
+                case "DETAILS":
+                case "EXPORT":
+                    if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Project);
+                    break;
+
 
                 // Any other command keeps the default color after the command word
             }
@@ -132,7 +142,16 @@ namespace ActivityTracker.UI
                 var w = words[k];
                 var t = w.Text;
 
-                if (t[0] == '+')
+                if (t.StartsWith("desc:", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Free text: color the marker and every word after it, then stop —
+                    // matches the parser, which treats desc: as swallowing the rest of the line
+                    Add(tokens, w, SyntaxKind.Description);
+                    for (int m = k + 1; m < words.Count; m++)
+                        Add(tokens, words[m], SyntaxKind.Description);
+                    break;
+                }
+                else if (t[0] == '+')
                 {
                     Add(tokens, w, SyntaxKind.Project);
                 }
@@ -174,8 +193,17 @@ namespace ActivityTracker.UI
 
             if (exact && fieldIndex + 1 < words.Count)
             {
-                var valueWord = words[fieldIndex + 1];
-                Add(tokens, valueWord, ValueKind(valueWord, kind!.Value));
+                if (kind == SyntaxKind.Description)
+                {
+                    // Free text: color the whole rest of the line, not just the first word
+                    for (int m = fieldIndex + 1; m < words.Count; m++)
+                        Add(tokens, words[m], SyntaxKind.Description);
+                }
+                else
+                {
+                    var valueWord = words[fieldIndex + 1];
+                    Add(tokens, valueWord, ValueKind(valueWord, kind!.Value));
+                }
             }
         }
 
@@ -202,8 +230,10 @@ namespace ActivityTracker.UI
                 case "priority": return SyntaxKind.Priority;
                 case "project":  return SyntaxKind.Project;
                 case "context":  return SyntaxKind.Context;
-                case "due":      return SyntaxKind.Due;
-                case "title":    return SyntaxKind.Default;
+                case "due":         return SyntaxKind.Due;
+                case "description": return SyntaxKind.Description;
+                case "title":       return SyntaxKind.Default;
+
                 default:         return null;
             }
         }
@@ -270,6 +300,7 @@ namespace ActivityTracker.UI
                 case SyntaxKind.Project:  return dark ? Color.FromArgb(167, 139, 250) : Color.FromArgb(124, 58, 237);  // purple
                 case SyntaxKind.Context:  return dark ? Color.FromArgb(196, 148, 98)  : Color.FromArgb(139, 90, 43);   // brown
                 case SyntaxKind.Due:      return dark ? Color.FromArgb(74, 222, 128)  : Color.FromArgb(22, 163, 74);   // green
+                case SyntaxKind.Description: return dark ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139); // slate
                 case SyntaxKind.Key:      return dark ? Color.FromArgb(45, 212, 191)  : Color.FromArgb(13, 148, 136);  // teal
                 case SyntaxKind.Status:   return dark ? Color.FromArgb(244, 114, 182) : Color.FromArgb(219, 39, 119);  // pink
                 case SyntaxKind.Error:    return dark ? Color.FromArgb(248, 113, 113) : Color.FromArgb(220, 38, 38);   // red

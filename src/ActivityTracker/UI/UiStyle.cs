@@ -79,12 +79,12 @@ namespace ActivityTracker.UI
 
                 // TODO colors - light theme
                 PriorityCritical = Color.FromArgb(220, 53, 69); // Red
-                PriorityHigh = Color.FromArgb(255, 193, 7); // Orange/Yellow
-                PriorityMedium = Color.FromArgb(255, 193, 7); // Yellow
+                PriorityHigh = Color.FromArgb(237, 118, 0); // Orange/Yellow
+                PriorityMedium = Color.FromArgb(228,173,5); // Yellow
                 PriorityLow = Color.FromArgb(108, 117, 125); // Gray
                 StatusTodo = Color.FromArgb(108, 117, 125); // Gray
                 StatusInProgress = Color.FromArgb(13, 202, 240); // Blue
-                StatusReview = Color.FromArgb(255, 193, 7); // Yellow
+                StatusReview = Color.FromArgb(228,173,5); // Yellow
                 StatusCompleted = Color.FromArgb(25, 135, 84); // Green
                 StatusArchived = Color.FromArgb(108, 117, 125); // Gray
                 ProjectTag = Color.FromArgb(102, 16, 242); // Purple
@@ -109,12 +109,12 @@ namespace ActivityTracker.UI
 
                 // TODO colors - dark theme
                 PriorityCritical = Color.FromArgb(220, 53, 69); // Red
-                PriorityHigh = Color.FromArgb(255, 193, 7); // Orange/Yellow
-                PriorityMedium = Color.FromArgb(255, 193, 7); // Yellow
+                PriorityHigh = Color.FromArgb(237, 118, 0); // Orange/Yellow
+                PriorityMedium = Color.FromArgb(228,173,5); // Yellow
                 PriorityLow = Color.FromArgb(108, 117, 125); // Gray
                 StatusTodo = Color.FromArgb(108, 117, 125); // Gray
                 StatusInProgress = Color.FromArgb(13, 202, 240); // Blue
-                StatusReview = Color.FromArgb(255, 193, 7); // Yellow
+                StatusReview = Color.FromArgb(228,173,5); // Yellow
                 StatusCompleted = Color.FromArgb(25, 135, 84); // Green
                 StatusArchived = Color.FromArgb(108, 117, 125); // Gray
                 ProjectTag = Color.FromArgb(102, 16, 242); // Purple

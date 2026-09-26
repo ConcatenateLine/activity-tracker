@@ -95,11 +95,12 @@ namespace ActivityTracker.UI
         private string? _viewProject;
 
         // Shared fonts (never disposed on purpose: they live as long as the app)
-        private static readonly Font FontTitle     = new("Segoe UI Semibold", 11f, FontStyle.Bold);
-        private static readonly Font FontTileValue = new("Segoe UI Semibold", 11f, FontStyle.Bold);
-        private static readonly Font FontBold      = new("Segoe UI Semibold", 8f, FontStyle.Bold);
-        private static readonly Font FontBody      = new("Segoe UI", 8.5f);
-        private static readonly Font FontSmall     = new("Segoe UI", 7.5f);
+        private static readonly Font FontTitle     = AppFonts.Get(13f, FontStyle.Bold);
+        private static readonly Font FontTileValue = AppFonts.Get(13f, FontStyle.Bold);
+        private static readonly Font FontBold      = AppFonts.Get(10f, FontStyle.Bold);
+        private static readonly Font FontBody      = AppFonts.Get(10.5f);
+        private static readonly Font FontSmall     = AppFonts.Get(8.5f);
+
 
         // ── Navigation ────────────────────────────────────────────────────────────
  
@@ -481,14 +482,14 @@ namespace ActivityTracker.UI
             if (s.Upcoming.Count == 0)
             {
                 card.Controls.Add(MakeLabel("No open tasks", FontBody, UiStyle.TextSecondary,
-                    new Rectangle(CardPadding, ry, inner, 22)));
+                    new Rectangle(CardPadding, ry, inner, 24)));
             }
             else
             {
                 foreach (var t in s.Upcoming)
                 {
-                    card.Controls.Add(BuildUpcomingRow(t, new Rectangle(CardPadding, ry, inner, 22)));
-                    ry += 24;
+                    card.Controls.Add(BuildUpcomingRow(t, new Rectangle(CardPadding, ry, inner, 24)));
+                    ry += 28;
                 }
             }
  
@@ -510,17 +511,17 @@ namespace ActivityTracker.UI
                 ? FormatDue(todo.DueDate.Value, todo.Status, out dueColor)   // from the task-row code
                 : "no due date";
  
-            var keyLabel = MakeLabel(todo.ShortKey, FontBold, UiStyle.TextSecondary, new Rectangle(0, 0, 50, 22));
+            var keyLabel = MakeLabel(todo.ShortKey, FontBold, UiStyle.TextSecondary, new Rectangle(0, 0, 50, 24));
  
             var prio = MakeLabel(todo.Priority.Substring(0, 1).ToUpper(), FontSmall, Color.White,
-                new Rectangle(54, 4, 16, 14), ContentAlignment.MiddleCenter, DetailPriorityColor(todo.Priority), false);
-            UiStyle.ApplyRoundedRegion(prio, 3);
+                new Rectangle(55, 4, 15, 15), ContentAlignment.MiddleCenter, DetailPriorityColor(todo.Priority), false);
+            UiStyle.ApplyRoundedRegion(prio, 7);
  
             var title = MakeLabel(todo.Title, FontBody, UiStyle.TextPrimary,
-                new Rectangle(78, 0, bounds.Width - 78 - 96, 22));
+                new Rectangle(78, 0, bounds.Width - 78 - 96, 24));
  
             var due = MakeLabel(dueText, FontSmall, dueColor,
-                new Rectangle(bounds.Width - 92, 0, 92, 22), ContentAlignment.MiddleRight);
+                new Rectangle(bounds.Width - 92, 0, 92, 24), ContentAlignment.MiddleRight);
  
             row.Controls.AddRange(new Control[] { keyLabel, prio, title, due });
  

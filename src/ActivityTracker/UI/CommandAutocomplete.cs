@@ -283,7 +283,8 @@ namespace ActivityTracker.UI
             }
             else if (resolvedParam == "field")
             {
-                var fields = new[] { "status", "priority", "title", "project", "context", "due" };
+                var fields = new[] { "status", "priority", "title", "project", "context", "due", "description" };
+
                 foreach (var field in fields)
                 {
                     if (string.IsNullOrEmpty(partial) || field.StartsWith(partial, StringComparison.OrdinalIgnoreCase))

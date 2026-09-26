@@ -58,6 +58,10 @@ namespace ActivityTracker.UI
 
         private System.Diagnostics.Stopwatch? _animStopwatch;
 
+                // Shared fonts (never disposed on purpose: they live as long as the app)
+        private static readonly Font shortFont  = AppFonts.Get(11.5f, FontStyle.Bold);
+        private static readonly Font descFont   = AppFonts.Get(9f, FontStyle.Italic);
+
         protected override CreateParams CreateParams
         {
             get
@@ -165,8 +169,8 @@ namespace ActivityTracker.UI
 
             using var dividerPen = new Pen(UiStyle.Border, 1f);
             using var textBrush = new SolidBrush(UiStyle.TextPrimary);
-            using var shortFont =  new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
-            using var descFont = new Font("Segoe UI", 8, FontStyle.Regular);
+            // using var shortFont =  new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
+            // using var descFont = new Font("Segoe UI", 8, FontStyle.Regular);
             using var format = new StringFormat
             {
                 Alignment = StringAlignment.Center,
@@ -193,9 +197,9 @@ namespace ActivityTracker.UI
                     g.DrawLine(dividerPen, x, 10, x, Height - 10);
 
                 g.DrawString(option.Description, descFont, textBrush,
-                    new RectangleF(x + 6, 6, itemWidth - 12, 10), format);
+                    new RectangleF(x + 6, 6, itemWidth - 12, 15), format);
                 g.DrawString(option.Short, shortFont, textBrush,
-                    new RectangleF(x + 4, 20, itemWidth - 8, 10), format);
+                    new RectangleF(x + 4, 20, itemWidth - 8, 15), format);
             }
         }
 

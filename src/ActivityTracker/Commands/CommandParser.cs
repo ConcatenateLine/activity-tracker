@@ -116,8 +116,17 @@ namespace ActivityTracker.Commands
             for (; i < parts.Length; i++)
             {
                 var p = parts[i];
-                if (p.StartsWith("+") && p.Length > 1)                    context.Parameters["project"] = p.Substring(1);
-                else if (p.StartsWith("@") && p.Length > 1)               context.Parameters["context"] = p.Substring(1);
+
+                if (p.StartsWith("desc:", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Free text: everything from here to the end of the line is the description.
+                    // Because of that, desc: must be the last marker on the line.
+                    var rest = string.Join(" ", parts.Skip(i));
+                    context.Parameters["description"] = rest.Substring(5);
+                    break;
+                }
+                else if (p.StartsWith("+") && p.Length > 1)                    context.Parameters["project"] = p.Substring(1);
+                else if (p.StartsWith("@") && p.Length > 1)                    context.Parameters["context"] = p.Substring(1);
                 else if (p.StartsWith("priority:", StringComparison.OrdinalIgnoreCase)) priority = p.Substring(9);
                 else if (p.StartsWith("due:", StringComparison.OrdinalIgnoreCase))      context.Parameters["due"] = p.Substring(4);
                 else if (IsPriorityWord(p))                               priority = p;
@@ -133,7 +142,8 @@ namespace ActivityTracker.Commands
         private static bool IsMarker(string p) =>
             p.StartsWith("+") || p.StartsWith("@") ||
             p.StartsWith("priority:", StringComparison.OrdinalIgnoreCase) ||
-            p.StartsWith("due:", StringComparison.OrdinalIgnoreCase);
+            p.StartsWith("due:", StringComparison.OrdinalIgnoreCase) ||
+            p.StartsWith("desc:", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsPriorityWord(string p) =>
             Priorities.Any(x => x.Equals(p, StringComparison.OrdinalIgnoreCase));
