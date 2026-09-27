@@ -5,7 +5,6 @@ using System.Drawing;
 using System.Linq;
 using ActivityTracker.Commands;
 
-
 namespace ActivityTracker.UI
 {
     public enum SyntaxKind
@@ -18,9 +17,7 @@ namespace ActivityTracker.UI
         Project,   // +project
         Context,   // @context
         Due,       // due:2026-12-31
-        
         Description, // desc:... (ADD) / description value (UPDATE) — spans multiple words
-
         Error      // unknown command / invalid value
     }
 
@@ -46,7 +43,7 @@ namespace ActivityTracker.UI
     public static class CommandSyntax
     {
         private static readonly string[] Priorities   = { "Critical", "High", "Medium", "Low" };
-        private static readonly string[] Statuses     = { "Todo", "InProgress", "Review", "Completed", "Archived" };        
+        private static readonly string[] Statuses     = { "Todo", "InProgress", "Review", "Completed", "Archived" };
         private static readonly string[] UpdateFields = { "status", "priority", "title", "project", "context", "due", "description" };
         private static readonly string[] FilterTypes  = { "status", "priority", "project", "context" };
 
@@ -99,22 +96,16 @@ namespace ActivityTracker.UI
                     if (words.Count > 1) TokenizeFieldAndValue(words, 1, FilterTypes, tokens);
                     break;
                 case "REMOVE":
-                    // if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Key);
-                    break;
                 case "SHOW":
-                    if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Key);
-                    break;
                 case "ARCHIVE":
                 case "NOTE":
                     // Task key colored; free-text after it (e.g. the note itself) stays default
-                    if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Project);
+                    if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Key);
                     break;
                 case "DETAILS":
                 case "EXPORT":
                     if (words.Count > 1) Add(tokens, words[1], SyntaxKind.Project);
                     break;
-
-
                 // Any other command keeps the default color after the command word
             }
 
@@ -168,7 +159,7 @@ namespace ActivityTracker.UI
                 else if (t.StartsWith("due:", StringComparison.OrdinalIgnoreCase))
                 {
                     var v = t.Substring(4);
-                    bool ok = v.Length == 0 || w.IsOpen || DateTime.TryParse(v, out _);
+                    bool ok = v.Length == 0 || w.IsOpen || DueDateParser.TryParse(v, out _);
                     Add(tokens, w, ok ? SyntaxKind.Due : SyntaxKind.Error);
                 }
                 else if (IsPriorityWord(t))
@@ -216,7 +207,7 @@ namespace ActivityTracker.UI
                 case SyntaxKind.Status:
                     return IsValidOrPrefix(w.Text, Statuses) ? kind : SyntaxKind.Error;
                 case SyntaxKind.Due:
-                    return w.IsOpen || DateTime.TryParse(w.Text, out _) ? kind : SyntaxKind.Error;
+                    return w.IsOpen || DueDateParser.TryParse(w.Text, out _) ? kind : SyntaxKind.Error;
                 default:
                     return kind;   // project / context / title: anything goes
             }
@@ -233,7 +224,6 @@ namespace ActivityTracker.UI
                 case "due":         return SyntaxKind.Due;
                 case "description": return SyntaxKind.Description;
                 case "title":       return SyntaxKind.Default;
-
                 default:         return null;
             }
         }
@@ -292,7 +282,7 @@ namespace ActivityTracker.UI
         public static Color Get(SyntaxKind kind, Color background, Color fallback)
         {
             bool dark = background.GetBrightness() < 0.5f;
- 
+
             switch (kind)
             {
                 case SyntaxKind.Command:  return dark ? Color.FromArgb(96, 165, 250)  : Color.FromArgb(0, 102, 204);   // blue
@@ -308,5 +298,4 @@ namespace ActivityTracker.UI
             }
         }
     }
-
 }

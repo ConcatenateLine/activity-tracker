@@ -14,7 +14,6 @@ namespace ActivityTracker.Commands
     [Example("/UPDATE TMA12 priority High")]
     [Example("/EDIT TMA47 title New title")]
     [Example("/EDIT TMA47 description Waiting on API access from platform team")]
-
     public class UpdateCommand : CommandBase
     {
         private static readonly string[] Statuses   = { "Todo", "InProgress", "Review", "Completed", "Archived" };
@@ -50,16 +49,14 @@ namespace ActivityTracker.Commands
                     Database.UpdateTodo(shortKey, priority: priority);
                     break;
                 }
-
                 case "title":       Database.UpdateTodo(shortKey, title: value);       break;
                 case "project":     Database.UpdateTodo(shortKey, project: value);     break;
                 case "context":     Database.UpdateTodo(shortKey, context: value);     break;
                 case "description": Database.UpdateTodo(shortKey, description: value); break;
-
                 case "due":
                 {
-                    if (!DateTime.TryParse(value, out var dueDate))
-                    { context.AddError($"Invalid date '{value}'. Use e.g. 2026-12-31"); return; }
+                    if (!DueDateParser.TryParse(value, out var dueDate))
+                    { context.AddError($"Invalid date '{value}'. Use e.g. 2026-12-31, +1d, +1w, +0.5h"); return; }
                     Database.UpdateTodo(shortKey, dueDate: dueDate);
                     break;
                 }

@@ -297,7 +297,7 @@ namespace ActivityTracker.UI
             var title = new Label
             {
                 Text = "Resume",
-                Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
+                Font = AppFonts.Title,
                 ForeColor = UiStyle.TextPrimary,
                 Location = new Point(38, 0),
                 Size = new Size(150, NotchBarHeight),
@@ -399,7 +399,7 @@ namespace ActivityTracker.UI
                         var copyLabel = new Label
                         {
                             Text = Truncate(copy.Text, MaxCopyChars),
-                            Font = new Font("Segoe UI", 8.5f),
+                            Font = AppFonts.Body,
                             ForeColor = UiStyle.TextPrimary,
                             Location = new Point(8, 0),
                             Size = new Size(copyPanel.Width - 16, copyPanel.Height),
@@ -449,7 +449,7 @@ namespace ActivityTracker.UI
                 var emptyLabel = new Label
                 {
                     Text = "No recent activity to show.",
-                    Font = new Font("Segoe UI", 9),
+                    Font = AppFonts.Body,
                     ForeColor = UiStyle.TextSecondary,
                     Location = new Point(CardPadding, 0),
                     Size = new Size(emptyCard.Width - CardPadding * 2, emptyCard.Height),
@@ -493,12 +493,12 @@ namespace ActivityTracker.UI
             var header = new Label
             {
                 Text = text,
-                Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold),
-                ForeColor = UiStyle.TextSecondary,
+                Font = AppFonts.Body,
                 Location = new Point(CardPadding, 8),
                 Size = new Size(card.Width - CardPadding * 2, 20),
                 TextAlign = ContentAlignment.MiddleLeft,
-                BackColor = UiStyle.CardBackground
+                BackColor = UiStyle.CardBackground,
+                ForeColor = UiStyle.TextSecondary
             };
             card.Controls.Add(header);
         }
@@ -508,7 +508,7 @@ namespace ActivityTracker.UI
             return new Label
             {
                 Text = text,
-                Font = new Font("Segoe UI", fontSize),
+                Font = AppFonts.Body,
                 ForeColor = UiStyle.TextPrimary,
                 Location = location,
                 Size = size,

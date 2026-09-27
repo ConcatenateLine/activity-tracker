@@ -33,7 +33,7 @@ namespace ActivityTracker.UI
             // --- inner ListBox (owner-drawn, no tab-stop, no focus) ---------------
             _listBox = new ListBox
             {
-                Font = new Font("Segoe UI", 9f),
+                Font = AppFonts.Body,
                 ForeColor = UiStyle.TextPrimary,
                 BackColor = UiStyle.CardBackground,
                 BorderStyle = BorderStyle.None,
@@ -212,8 +212,8 @@ namespace ActivityTracker.UI
             // Main text
             using var textBrush = new SolidBrush(isSelected ? UiStyle.HoverText : UiStyle.TextPrimary);
             using var descBrush = new SolidBrush(UiStyle.TextSecondary);
-            using var font = new Font("Segoe UI", 9f);
-            using var descFont = new Font("Segoe UI", 8f);
+            var font = AppFonts.Body;
+            var descFont = AppFonts.Caption;
 
             var textRect = new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 2,
                                          e.Bounds.Width - 16, e.Bounds.Height - 4);

@@ -203,7 +203,7 @@ namespace ActivityTracker.UI
             var headerLabel = new Label
             {
                 Text = "Resume",
-                Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
+                Font = AppFonts.Title,
                 ForeColor = UiStyle.TextPrimary,
                 Location = new Point(14, 0),
                 Size = new Size(180, HeaderHeight),
@@ -216,7 +216,7 @@ namespace ActivityTracker.UI
             var subtitleLabel = new Label
             {
                 Text = "Last activity",
-                Font = new Font("Segoe UI", 8f),
+                Font = AppFonts.Caption,
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(88, 0),
                 Size = new Size(150, HeaderHeight),
@@ -303,7 +303,7 @@ namespace ActivityTracker.UI
             _contentTitleLabel = new Label
             {
                 Text = _tabTitles[TabKind.Activities],
-                Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold),
+                Font = AppFonts.SectionLabel,
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(contentLeft, 8),
                 Size = new Size(contentWidth, 20),
@@ -321,7 +321,7 @@ namespace ActivityTracker.UI
                 Multiline = true,
                 ScrollBars = ScrollBars.Vertical,
                 ReadOnly = true,
-                Font = new Font("Consolas", 9.5f),
+                Font = AppFonts.Body,
                 BackColor = UiStyle.BackgroundAlt,
                 ForeColor = UiStyle.TextPrimary,
                 BorderStyle = BorderStyle.None,
@@ -354,7 +354,7 @@ namespace ActivityTracker.UI
             // selectable, so the user can pick one and copy it back out.
             _copiesListBox = new ListBox
             {
-                Font = new Font("Consolas", 9.5f),
+                Font = AppFonts.Body,
                 BackColor = UiStyle.CardBackground,
                 ForeColor = UiStyle.TextPrimary,
                 BorderStyle = BorderStyle.None,
@@ -408,7 +408,7 @@ namespace ActivityTracker.UI
             _copyActionButton = new Label
             {
                 Text = "⧉ Copy",
-                Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold),
+                Font = AppFonts.SectionLabel,
                 ForeColor = UiStyle.Accent,
                 AutoSize = false,
                 Size = new Size(70, 20),
@@ -434,7 +434,7 @@ namespace ActivityTracker.UI
             // note content as the main line, timestamp pinned bottom-right.
             _notesListBox = new ListBox
             {
-                Font = new Font("Segoe UI", 9.5f),
+                Font = AppFonts.Body,
                 BackColor = UiStyle.BackgroundAlt,
                 ForeColor = UiStyle.TextPrimary,
                 BorderStyle = BorderStyle.None,
@@ -485,7 +485,7 @@ namespace ActivityTracker.UI
 
                 // Timestamp: small, secondary color, anchored bottom-right —
                 // reads like a card footer instead of a list-row prefix.
-                using var timeFont = new Font("Segoe UI", 7.5f);
+                using var timeFont = AppFonts.Micro;
                 var timeText = timestamp == DateTime.MinValue ? string.Empty : timestamp.ToString("HH:mm:ss");
                 var timeSize = TextRenderer.MeasureText(e.Graphics, timeText, timeFont);
 
@@ -573,7 +573,7 @@ namespace ActivityTracker.UI
             var label = new Label
             {
                 Text = text,
-                Font = new Font("Segoe UI Semibold", 9f, FontStyle.Regular),
+                Font = AppFonts.Body,
                 Location = new Point(36, 0),
                 Size = new Size(SidebarWidth - 40, TabButtonHeight),
                 TextAlign = ContentAlignment.MiddleLeft,
@@ -627,10 +627,7 @@ namespace ActivityTracker.UI
                 bool selected = pair.Key == kind;
                 pair.Value.Container.BackColor = selected ? UiStyle.Accent : UiStyle.CardBackground;
                 pair.Value.Label.ForeColor = selected ? UiStyle.TextPrimary : UiStyle.TextSecondary;
-                pair.Value.Label.Font = new Font(
-                    "Segoe UI Semibold",
-                    9f,
-                    selected ? FontStyle.Bold : FontStyle.Regular);
+                pair.Value.Label.Font = selected ? AppFonts.SectionLabel : AppFonts.Body;
             }
 
             if (_contentTitleLabel != null)

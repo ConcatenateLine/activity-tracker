@@ -9,11 +9,12 @@ namespace ActivityTracker.Commands
     [Parameter("priority", ParameterType.Optional, "Task priority (Critical, High, Medium, Low)", "Medium")]
     [Parameter("project", ParameterType.Optional, "Project tag (+project)")]
     [Parameter("context", ParameterType.Optional, "Context tag (@context)")]
-    [Parameter("due", ParameterType.Optional, "Due date")]
+    [Parameter("due", ParameterType.Optional, "Due date (2026-12-31, +1d, +1w, +1m, +1h, +0.5h)")]
     [Parameter("description", ParameterType.Optional, "Task description (desc:text — must be the last marker)")]
     [Example("/ADD Fix bug Critical +auth @laptop due:2024-12-31")]
     [Example("/ADD Review documentation")]
     [Example("/ADD Fix login High +auth @laptop due:2026-12-31 desc:Root cause is a stale token")]
+    [Example("/ADD Call vendor due:+1d")]
 
     public class AddCommand : CommandBase
     {
@@ -33,8 +34,13 @@ namespace ActivityTracker.Commands
             var description = context.HasParameter("description") ? context.GetParameter<string>("description") : null;
 
             DateTime? dueDate = null;
-            if (!string.IsNullOrEmpty(dueDateStr) && DateTime.TryParse(dueDateStr, out var parsedDate))
+            if (!string.IsNullOrEmpty(dueDateStr))
             {
+                if (!DueDateParser.TryParse(dueDateStr, out var parsedDate))
+                {
+                    context.AddError($"Invalid date '{dueDateStr}'. Use e.g. 2026-12-31, +1d, +1w, +0.5h");
+                    return;
+                }
                 dueDate = parsedDate;
             }
 

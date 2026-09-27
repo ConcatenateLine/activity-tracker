@@ -169,8 +169,6 @@ namespace ActivityTracker.UI
 
             using var dividerPen = new Pen(UiStyle.Border, 1f);
             using var textBrush = new SolidBrush(UiStyle.TextPrimary);
-            // using var shortFont =  new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
-            // using var descFont = new Font("Segoe UI", 8, FontStyle.Regular);
             using var format = new StringFormat
             {
                 Alignment = StringAlignment.Center,

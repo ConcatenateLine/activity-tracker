@@ -95,11 +95,11 @@ namespace ActivityTracker.UI
         private string? _viewProject;
 
         // Shared fonts (never disposed on purpose: they live as long as the app)
-        private static readonly Font FontTitle     = AppFonts.Get(13f, FontStyle.Bold);
-        private static readonly Font FontTileValue = AppFonts.Get(13f, FontStyle.Bold);
-        private static readonly Font FontBold      = AppFonts.Get(10f, FontStyle.Bold);
-        private static readonly Font FontBody      = AppFonts.Get(10.5f);
-        private static readonly Font FontSmall     = AppFonts.Get(8.5f);
+        private static readonly Font FontTitle     = AppFonts.Title;
+        private static readonly Font FontTileValue = AppFonts.Title;
+        private static readonly Font FontBold      = AppFonts.SectionLabel;
+        private static readonly Font FontBody      = AppFonts.Body;
+        private static readonly Font FontSmall     = AppFonts.Caption;
 
 
         // ── Navigation ────────────────────────────────────────────────────────────
@@ -896,7 +896,7 @@ namespace ActivityTracker.UI
             var title = new Label
             {
                 Text = GetViewTitle(),
-                Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
+                Font = AppFonts.Title,
                 ForeColor = UiStyle.TextPrimary,
                 Location = new Point(38, 0),
                 Size = new Size(150, NotchBarHeight),
@@ -943,7 +943,7 @@ namespace ActivityTracker.UI
                 var emptyLabel = new Label
                 {
                     Text = "No tasks found. Use /ADD to create a task.",
-                    Font = new Font("Segoe UI", 9),
+                    Font = AppFonts.SectionLabel,
                     ForeColor = UiStyle.TextSecondary,
                     Location = new Point(CardPadding, 0),
                     Size = new Size(taskListCard.Width - CardPadding * 2, taskListCard.Height - 34),
@@ -954,12 +954,6 @@ namespace ActivityTracker.UI
             }
             else
             {
-                // foreach (var todo in todos.Take(12))
-                // {
-                //     var taskPanel = CreateTaskItem(todo, new Point(CardPadding, taskY), taskListCard.Width - CardPadding * 2);
-                //     taskListCard.Controls.Add(taskPanel);
-                //     taskY += 28;
-                // }
                 foreach (var todo in visibleTasks)
                 {
                     var item = CreateTaskItem(todo, new Point(CardPadding, taskY), taskListCard.Width - CardPadding * 2);
@@ -972,7 +966,7 @@ namespace ActivityTracker.UI
                     var more = new Label
                     {
                         Text = $"+{totalMatching - visibleTasks.Count} more — refine with /FILTER or /FIND",
-                        Font = new Font("Segoe UI", 7.5f, FontStyle.Italic),
+                        Font = AppFonts.Caption,
                         ForeColor = UiStyle.TextSecondary,
                         BackColor = UiStyle.CardBackground,
                         Location = new Point(CardPadding, taskY + RowGap),
@@ -1009,10 +1003,10 @@ namespace ActivityTracker.UI
             var shortKeyLabel = new Label
             {
                 Text = todo.ShortKey,
-                Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold),
+                Font = AppFonts.SectionLabel,
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(0, 0),
-                Size = new Size(45, 26),
+                Size = new Size(50, 26),
                 TextAlign = ContentAlignment.MiddleLeft,
                 BackColor = UiStyle.CardBackground
             };
@@ -1027,7 +1021,7 @@ namespace ActivityTracker.UI
             var priorityLabel = new Label
             {
                 Text = todo.Priority.Substring(0, 1).ToUpper(),
-                Font = new Font("Segoe UI Semibold", 7f, FontStyle.Bold),
+                Font = AppFonts.MicroBold,
                 ForeColor = Color.White,
                 BackColor = priorityColor,
                 Location = new Point(50, 6),
@@ -1038,8 +1032,8 @@ namespace ActivityTracker.UI
 
             var titleLabel = new Label
             {
-                Text = todo.Title,                       // AutoEllipsis handles long titles
-                Font = new Font("Segoe UI", 8.5f),
+                Text = Truncate(todo.Title,33),
+                Font = AppFonts.Body,
                 ForeColor = UiStyle.TextPrimary,
                 Location = new Point(TitleX, 0),
                 Size = new Size(titleW, 26),
@@ -1058,7 +1052,7 @@ namespace ActivityTracker.UI
             var metaLabel = new Label
             {
                 Text = string.Join("  ", meta),
-                Font = new Font("Segoe UI", 8f),
+                Font = AppFonts.Caption,
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(metaX, 0),
                 Size = new Size(MetaW, 26),
@@ -1075,7 +1069,7 @@ namespace ActivityTracker.UI
             var dueLabel = new Label
             {
                 Text = dueText,
-                Font = new Font("Segoe UI", 7.5f),
+                Font = AppFonts.Caption,
                 ForeColor = dueColor,
                 Location = new Point(dueX, 0),
                 Size = new Size(DueW, 26),
@@ -1094,7 +1088,7 @@ namespace ActivityTracker.UI
             var statusLabel = new Label
             {
                 Text = GetStatusShort(todo.Status),
-                Font = new Font("Segoe UI", 7f),
+                Font = AppFonts.Caption,
                 ForeColor = Color.White,
                 BackColor = statusColor,
                 Location = new Point(statusX, 6),
@@ -1185,10 +1179,10 @@ namespace ActivityTracker.UI
             var commandPrompt = new Label
             {
                 Text = ">",
-                Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
+                Font = AppFonts.SectionLabel,
                 ForeColor = UiStyle.TextSecondary,
-                Location = new Point(12, 0),
-                Size = new Size(20, CommandInputHeight),
+                Location = new Point(12, 8),
+                Size = new Size(20, 22),
                 TextAlign = ContentAlignment.MiddleLeft,
                 BackColor = UiStyle.CardBackground
             };
@@ -1196,9 +1190,9 @@ namespace ActivityTracker.UI
 
             _commandInput = new CommandInputBox
             {
-                Location = new Point(32, 8),
+                Location = new Point(32, 12),
                 Size = new Size(commandPanel.Width - 44, 24),
-                Font = new Font("Segoe UI", 9f),
+                Font = AppFonts.Body,
                 ForeColor = UiStyle.TextPrimary,
                 BackColor = UiStyle.BackgroundAlt
             };
@@ -1207,12 +1201,11 @@ namespace ActivityTracker.UI
             var helpLabel = new Label
             {
                 Text = "Type /HELP for commands",
-                Font = new Font("Segoe UI", 7.5f),
+                Font = AppFonts.Caption,
                 ForeColor = UiStyle.TextSecondary,
-                Location = new Point(commandPanel.Width - 120, 0),
-                Size = new Size(108, CommandInputHeight),
-                TextAlign = ContentAlignment.MiddleLeft,
-                BackColor = UiStyle.CardBackground
+                Location = new Point(commandPanel.Width - 155, -2),
+                Size = new Size(148, 16),
+                BackColor = UiStyle.CardBackground,
             };
             commandPanel.Controls.Add(helpLabel);
 
@@ -1524,12 +1517,19 @@ namespace ActivityTracker.UI
             var helpForm = new Form
             {
                 Text = "TODO Commands Help",
-                Width = 500,
+                Width = 650,
                 Height = 400,
-                StartPosition = FormStartPosition.CenterScreen,
+                StartPosition = FormStartPosition.Manual,
                 FormBorderStyle = FormBorderStyle.Sizable,
                 BackColor = UiStyle.Background
             };
+        
+            var workingArea = Screen.FromControl(this).WorkingArea; // excludes the taskbar
+            const int margin = 24;
+
+            helpForm.Location = new Point(
+            workingArea.Left + (workingArea.Width - helpForm.Width) / 2,   // centered horizontally
+            workingArea.Bottom - helpForm.Height - margin);                 // anchored to the bottom
 
             var helpText = new TextBox
             {
@@ -1538,13 +1538,33 @@ namespace ActivityTracker.UI
                 ScrollBars = ScrollBars.Vertical,
                 Dock = DockStyle.Fill,
                 Text = EnhancedCommandParser.GetHelpText(),
-                Font = new Font("Consolas", 9f),
+                Font = AppFonts.Body,
                 BackColor = UiStyle.BackgroundAlt,
                 ForeColor = UiStyle.TextPrimary,
                 BorderStyle = BorderStyle.None
             };
 
             helpForm.Controls.Add(helpText);
+            helpForm.KeyPreview = true;
+            helpForm.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Escape)
+                {
+                    e.Handled = true;
+                    helpForm.Close();
+                }
+            };
+            helpText.Enter += (s, e) =>
+            {
+                // Windows auto-selects all text the first time a multiline text control
+                // gets focus after its handle is created. Defer past that moment so
+                // our own "no selection" wins instead.
+                BeginInvoke(new Action(() =>
+                {
+                    helpText.SelectionStart = 0;
+                    helpText.SelectionLength = 0;
+                }));
+            };
             helpForm.ShowDialog(this);
         }
 
@@ -1576,7 +1596,7 @@ namespace ActivityTracker.UI
             var header = new Label
             {
                 Text = text,
-                Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold),
+                Font = AppFonts.Title,
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(CardPadding, 8),
                 Size = new Size(card.Width - CardPadding * 2, 20),
@@ -1628,7 +1648,7 @@ namespace ActivityTracker.UI
             var pctLabel = new Label
             {
                 Text = total == 0 ? "No tasks" : $"{done}/{total} · {(int)Math.Round(fraction * 100)}%",
-                Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold),
+                Font = AppFonts.Caption,
                 ForeColor = UiStyle.TextSecondary,
                 BackColor = UiStyle.CardBackground,
                 Size = new Size(90, 20),

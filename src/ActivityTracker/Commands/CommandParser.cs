@@ -227,6 +227,7 @@ namespace ActivityTracker.Commands
             sb.AppendLine("SYNTAX");
             sb.AppendLine("  +project           assign a project        @context   assign a context");
             sb.AppendLine("  priority:X         set priority inline     due:YYYY-MM-DD   set a due date");
+            sb.AppendLine("  description:Text   add description");
             sb.AppendLine();
             sb.AppendLine("Priority levels: Critical, High, Medium, Low");
             sb.AppendLine("Status values:   Todo, InProgress, Review, Completed, Archived");

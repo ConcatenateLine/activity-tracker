@@ -313,9 +313,9 @@ namespace ActivityTracker.UI
         {
             return @"
 TODO Commands:
-  /ADD <title> [priority] [project] [context] [due]
+  /ADD <title> [priority] [project] [context] [due] [description]
     Add a new task
-    Example: /ADD Fix bug Critical +auth @laptop due:2024-12-31
+    Example: /ADD Fix bug Critical +auth @laptop due:2024-12-31 desc:Fix the authentication bug
 
   /REMOVE <shortkey>
     Delete a task
@@ -323,7 +323,7 @@ TODO Commands:
 
   /UPDATE <shortkey> <field> <value>
     Update a task field
-    Fields: status, priority, title, project, context, due
+    Fields: status, priority, title, project, context, due, description
     Example: /UPDATE TMA12 status Completed
     Example: /UPDATE TMA12 priority High
 
@@ -332,6 +332,10 @@ TODO Commands:
     Types: status, priority, project, context
     Example: /FILTER status Todo
     Example: /FILTER project +work
+  
+  /FIND <query>
+    Find tasks by title or description
+    Example: /FIND bug
 
   /CLEAR
     Clear all filters

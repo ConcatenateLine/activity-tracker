@@ -2,7 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace ActivityTracker
+namespace ActivityTracker.UI
 {
     public class SettingsForm : Form
     {
@@ -31,7 +31,7 @@ namespace ActivityTracker
             {
                 AutoSize = true,
                 Text = "Activity Tracker Settings",
-                Font = new Font(Font, FontStyle.Bold),
+                Font = AppFonts.Title,
                 Location = new Point(24, 20)
             };
 
@@ -39,6 +39,7 @@ namespace ActivityTracker
             {
                 AutoSize = true,
                 Text = "Idle threshold",
+                Font = AppFonts.Body,
                 Location = new Point(24, 68)
             };
 
@@ -55,6 +56,7 @@ namespace ActivityTracker
             {
                 AutoSize = true,
                 Text = "minutes",
+                Font = AppFonts.Body,
                 Location = new Point(278, 68)
             };
 
@@ -63,7 +65,8 @@ namespace ActivityTracker
                 AutoSize = true,
                 Text = "Start Activity Tracker with Windows",
                 Checked = Settings.StartWithWindows,
-                Location = new Point(24, 105)
+                Location = new Point(24, 105),
+                Font = AppFonts.Body
             };
 
             var helpLabel = new Label
@@ -72,14 +75,16 @@ namespace ActivityTracker
                 Text = "When you stop using the keyboard or mouse for this amount\nof time, Activity Tracker considers you idle.",
                 ForeColor = SystemColors.GrayText,
                 Location = new Point(24, 133),
-                Size = new Size(365, 40)
+                Size = new Size(365, 40),
+                Font = AppFonts.Body
             };
 
             _saveButton = new Button
             {
                 Text = "Save",
                 Location = new Point(234, 173),
-                Size = new Size(75, 28)
+                Size = new Size(75, 28),
+                Font = AppFonts.Body
             };
             _saveButton.Click += SaveButton_Click;
 
@@ -88,7 +93,8 @@ namespace ActivityTracker
                 Text = "Cancel",
                 DialogResult = DialogResult.Cancel,
                 Location = new Point(319, 173),
-                Size = new Size(75, 28)
+                Size = new Size(75, 28),
+                Font = AppFonts.Body
             };
 
             Controls.AddRange(new Control[]

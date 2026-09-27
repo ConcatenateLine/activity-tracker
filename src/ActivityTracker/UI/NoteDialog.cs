@@ -141,7 +141,7 @@ namespace ActivityTracker.UI
             var title = new Label
             {
                 Text = "Add Note",
-                Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
+                Font = AppFonts.Title,
                 ForeColor = UiStyle.TextPrimary,
                 Location = new Point(14, 0),
                 Size = new Size(150, HeaderHeight),
@@ -197,7 +197,7 @@ namespace ActivityTracker.UI
             {
                 Location = new Point(ContentPadding, ContentPadding),
                 Size = new Size(card.Width - ContentPadding * 2, textAreaHeight),
-                Font = new Font("Segoe UI", 10.5f),
+                Font = AppFonts.Body,
                 BackColor = UiStyle.CardBackground,
                 ForeColor = UiStyle.TextSecondary,
                 BorderStyle = BorderStyle.None,
@@ -273,7 +273,7 @@ namespace ActivityTracker.UI
             _sendButton = new Label
             {
                 Text = "➤",
-                Font = new Font("Segoe UI", 12f),
+                Font = AppFonts.Body,
                 Location = new Point(
                     card.Width - ContentPadding - SendButtonWidth,
                     rowY - (SendButtonHeight - IconButtonSize) / 2),
@@ -329,7 +329,7 @@ namespace ActivityTracker.UI
             var button = new Label
             {
                 Text = glyph,
-                Font = new Font("Segoe UI Emoji", 10f),
+                Font = AppFonts.Body,
                 Location = new Point(x, rowCenterY),
                 Size = new Size(IconButtonSize, IconButtonSize),
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -424,7 +424,7 @@ namespace ActivityTracker.UI
             var circle = new Label
             {
                 Text = "0",
-                Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
+                Font = AppFonts.Body,
                 Location = new Point(x, rowCenterY),
                 Size = new Size(IconButtonSize, IconButtonSize),
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -453,11 +453,7 @@ namespace ActivityTracker.UI
             int len = _placeholderActive ? 0 : _textBox.Text.Length;
 
             _counterCircle.Text = len.ToString();
-            _counterCircle.Font = new Font(
-                "Segoe UI Semibold",
-                len >= 100 ? 7.5f : 9f,
-                FontStyle.Bold);
-
+            _counterCircle.Font = AppFonts.Body;
             _counterCircle.ForeColor = len >= MaxNoteLength
                 ? UiStyle.Accent
                 : UiStyle.TextSecondary;
