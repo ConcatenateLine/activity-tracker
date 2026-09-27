@@ -1596,7 +1596,7 @@ namespace ActivityTracker.UI
             var header = new Label
             {
                 Text = text,
-                Font = AppFonts.Title,
+                Font = AppFonts.SectionLabel,
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(CardPadding, 8),
                 Size = new Size(card.Width - CardPadding * 2, 20),
