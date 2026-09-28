@@ -15,50 +15,26 @@ A Windows activity tracking application with a system tray interface, built with
 
 ## Installation
 
-### From Source
+### Publish a Release
 
-1. Build the project:
-   ```bash
-   cd src\ActivityTracker
-   dotnet build --configuration Release
-   ```
+Public releases are published as a self-contained, single-file Windows x64 app:
 
-2. Run the executable:
-   ```bash
-   bin\Release\net6.0-windows\ActivityTracker.exe
-   ```
-
-### From Installer
-
-Run the generated installer from the `installer` directory (requires Inno Setup).
-
-## PowerShell Integration
-
-The `ActivityTracker.psm1` module provides terminal integration:
-
-- **Commands are automatically logged** via the prompt function
-- **`note "text"`** - Leave yourself a note
-- **`resume`** - Show what you were last doing
-- **`activity-log`** - Open the database file
-
-To install the module, add this to your PowerShell profile:
 ```powershell
-. "$env:LOCALAPPDATA\ActivityTracker\ActivityTracker.psm1"
+cd src\ActivityTracker
+dotnet publish -c Release -r win-x64 `
+  --self-contained true `
+  -p:PublishSingleFile=true `
+  -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:PublishTrimmed=false `
+  -p:EnableCompressionInSingleFile=true
 ```
+
+The executable is written to `bin\Release\net6.0-windows\win-x64\publish\ActivityTracker.exe`.
 
 ## Data Storage
 
 - **Database**: `%LOCALAPPDATA%\ActivityTracker\activity.db`
 - **Backup**: JSONL files are backed up during migration
-
-## Building the Installer
-
-Requires Inno Setup 6+:
-
-```bash
-cd installer
-iscc setup.iss
-```
 
 ## Project Structure
 
@@ -72,8 +48,6 @@ ActivityTracker/
 │   │   ├── Win32/             # Windows API interop
 │   │   ├── MainForm.cs        # Main tray application
 │   │   └── Program.cs         # Entry point
-│   └── ActivityTracker.psm1   # PowerShell module
-├── installer/                 # Inno Setup installer
 └── README.md
 ```
 
