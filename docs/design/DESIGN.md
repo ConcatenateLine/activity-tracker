@@ -64,7 +64,7 @@ workflow page on the canvas.
 | File | Canvas frame | Recreates | Workflow loop |
 |---|---|---|---|
 | `frames/00-overview/workflow-map.html` | Workflow map | — | Index of all workflows + states coverage |
-| `frames/01-system-tray/tray-context-menu.html` | Tray icon + context menu | `ActivityTracker.cs` (`TrayApplicationContext`) | Tray presence → menu actions (target UX: icons, shortcuts, pause, about) |
+| `frames/01-system-tray/tray-context-menu.html` | Tray icon + context menu | `ActivityTracker.cs` (`TrayApplicationContext`) | Tray presence → menu actions (target UX: icons, dark theme) |
 | `frames/01-system-tray/tray-menu-paused.html` | Tray menu — paused state | `ActivityTracker.cs`, `Tracking/*` | Pause/resume tracking toggle (target UX) |
 | `frames/01-system-tray/tray-balloon.html` | Tray balloon tip | `ActivityTracker.cs` | Startup notification |
 | `frames/01-system-tray/tray-balloon-note-saved.html` | Balloon — note saved | `ActivityTracker.cs`, `NoteDialog.cs` | Save confirmation |
@@ -100,7 +100,8 @@ Rows marked **(target UX)** document proposed improvements, not current code:
 dark-themed settings controls, inline command errors (replacing the native
 MessageBox), /REMOVE confirmation, success toasts, autocomplete no-match
 suggestions, per-tab/per-surface empty states, overlay key-press feedback,
-the note-saved balloon, tray menu icons + shortcut keys, pause/resume
+the note-saved balloon, tray menu icons + dark theme (no shortcut hints —
+overlay hotkeys live on page 02), pause/resume
 tracking with dimmed menu state, themed error balloons (replacing the native
 `MessageBox` in `AppSettings.Save`), dynamic tray icon states, and the live
 status tooltip. Treat them as the design to implement.
