@@ -64,9 +64,12 @@ workflow page on the canvas.
 | File | Canvas frame | Recreates | Workflow loop |
 |---|---|---|---|
 | `frames/00-overview/workflow-map.html` | Workflow map | — | Index of all workflows + states coverage |
-| `frames/01-system-tray/tray-context-menu.html` | Tray icon + context menu | `MainForm.cs` | Tray presence → menu actions |
-| `frames/01-system-tray/tray-balloon.html` | Tray balloon tip | `MainForm.cs` | Startup notification |
-| `frames/01-system-tray/tray-balloon-note-saved.html` | Balloon — note saved | `MainForm.cs`, `NoteDialog.cs` | Save confirmation (target UX) |
+| `frames/01-system-tray/tray-context-menu.html` | Tray icon + context menu | `ActivityTracker.cs` (`TrayApplicationContext`) | Tray presence → menu actions (target UX: icons, shortcuts, pause, about) |
+| `frames/01-system-tray/tray-menu-paused.html` | Tray menu — paused state | `ActivityTracker.cs`, `Tracking/*` | Pause/resume tracking toggle (target UX) |
+| `frames/01-system-tray/tray-balloon.html` | Tray balloon tip | `ActivityTracker.cs` | Startup notification |
+| `frames/01-system-tray/tray-balloon-note-saved.html` | Balloon — note saved | `ActivityTracker.cs`, `NoteDialog.cs` | Save confirmation |
+| `frames/01-system-tray/tray-balloon-error.html` | Balloon — error state | `AppSettings.cs`, `ActivityTracker.cs` | Themed error toast replacing native MessageBox (target UX) |
+| `frames/01-system-tray/tray-icon-states.html` | Tray icon states + tooltip | `IconGenerator.cs`, `ActivityTracker.cs` | Active/paused/idle icon variants + live tooltip (target UX) |
 | `frames/02-hotkey-overlay/overlay-bar.html` | Hotkey overlay bar | `HotkeyOverlay.cs` | Global hotkey → letter routing |
 | `frames/02-hotkey-overlay/routing-loop.html` | Hotkey routing loop | — | N/A/T/L/X → destinations |
 | `frames/02-hotkey-overlay/overlay-key-feedback.html` | Overlay — key pressed | `HotkeyOverlay.cs` | Accent fill + route toast (target UX) |
@@ -96,8 +99,11 @@ workflow page on the canvas.
 Rows marked **(target UX)** document proposed improvements, not current code:
 dark-themed settings controls, inline command errors (replacing the native
 MessageBox), /REMOVE confirmation, success toasts, autocomplete no-match
-suggestions, per-tab/per-surface empty states, overlay key-press feedback, and
-the note-saved balloon. Treat them as the design to implement.
+suggestions, per-tab/per-surface empty states, overlay key-press feedback,
+the note-saved balloon, tray menu icons + shortcut keys, pause/resume
+tracking with dimmed menu state, themed error balloons (replacing the native
+`MessageBox` in `AppSettings.Save`), dynamic tray icon states, and the live
+status tooltip. Treat them as the design to implement.
 
 ## Usage rules for agents
 

@@ -17,7 +17,7 @@ docs/design/
   tokens.css         — design tokens (:root custom properties)
   frames/            — self-contained HTML per screen, grouped by workflow page
     00-overview/     — workflow map
-    01-system-tray/  — tray icon/menu, balloon
+    01-system-tray/  — tray icon/menu (+paused), balloons, icon states
     02-hotkey-overlay/ — overlay bar, routing loop
     03-notes/        — note dialog, saved-note surfaces
     04-resume-idle/  — resume notification + Resume window tabs
@@ -31,7 +31,7 @@ docs/design/
 | Page | Page id | Contents |
 |---|---|---|
 | 00 · Overview | `dREj2SqDE8:page1` | Workflow map |
-| 01 · System Tray | `-3fFKBK7d8` | Tray menu, balloon, note-saved confirmation |
+| 01 · System Tray | `-3fFKBK7d8` | Tray menu (+paused state), balloons ×3, icon states + tooltip |
 | 02 · Hotkey Overlay | `_98Nf0xAKP` | Overlay bar, routing, key-press feedback |
 | 03 · Notes | `5QU1TyMGdB` | Dialog ×3 (empty/filled/near-limit), note surfaces |
 | 04 · Resume & Idle | `T4lZBjdS3E` | Notch + empty, Resume ×3 tabs + per-tab empty states |
