@@ -70,9 +70,11 @@ workflow page on the canvas.
 | `frames/01-system-tray/tray-balloon-note-saved.html` | Balloon — note saved | `ActivityTracker.cs`, `NoteDialog.cs` | Save confirmation |
 | `frames/01-system-tray/tray-balloon-error.html` | Balloon — error state | `AppSettings.cs`, `ActivityTracker.cs` | Themed error toast replacing native MessageBox (target UX) |
 | `frames/01-system-tray/tray-icon-states.html` | Tray icon states + tooltip | `IconGenerator.cs`, `ActivityTracker.cs` | Active/paused/idle icon variants + live tooltip (target UX) |
-| `frames/02-hotkey-overlay/overlay-bar.html` | Hotkey overlay bar | `HotkeyOverlay.cs` | Global hotkey → letter routing |
-| `frames/02-hotkey-overlay/routing-loop.html` | Hotkey routing loop | — | N/A/T/L/X → destinations |
+| `frames/02-hotkey-overlay/overlay-bar.html` | Hotkey overlay bar | `HotkeyOverlay.cs` | Global hotkey → letter routing (target UX: key guard notes) |
+| `frames/02-hotkey-overlay/routing-loop.html` | Hotkey routing loop | — | N/A/T/L/X → destinations + guard rules |
 | `frames/02-hotkey-overlay/overlay-key-feedback.html` | Overlay — key pressed | `HotkeyOverlay.cs` | Accent fill + route toast (target UX) |
+| `frames/02-hotkey-overlay/overlay-invalid-key.html` | Overlay — invalid key | `HotkeyOverlay.cs` | Denied keypress: amber edge + hint, overlay stays open (target UX) |
+| `frames/02-hotkey-overlay/overlay-hotkey-conflict.html` | Hotkey conflict | `ActivityTracker.cs`, `HockeyManager.cs` | RegisterHotKey failure balloon + rebind (target UX) |
 | `frames/03-notes/note-dialog-empty.html` | Note dialog empty | `NoteDialog.cs` | Composer, disabled send |
 | `frames/03-notes/note-dialog-filled.html` | Note dialog filled | `NoteDialog.cs` | Composer, enabled send, inline key hints |
 | `frames/03-notes/note-dialog-limit.html` | Note dialog near limit | `NoteDialog.cs` | 146/150 counter warning (target UX) |
@@ -104,7 +106,9 @@ the note-saved balloon, tray menu icons + dark theme (no shortcut hints —
 overlay hotkeys live on page 02), pause/resume
 tracking with dimmed menu state, themed error balloons (replacing the native
 `MessageBox` in `AppSettings.Save`), dynamic tray icon states, and the live
-status tooltip. Treat them as the design to implement.
+status tooltip; overlay key guard (only N/A/T/L/X route, Esc cancels, modified
+combos ignored), invalid-key feedback, and hotkey-registration failure
+surface. Treat them as the design to implement.
 
 ## Usage rules for agents
 
