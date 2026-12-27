@@ -1,0 +1,21 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet"><style>:root{--color-bg:#1C1C1C;--color-bg-alt:#2B2B2B;--color-hover:#383838;--color-card:#2C2C2C;--color-copy-bg:#363738;--color-accent:#71D4DB;--color-accent-hover:#68C5CC;--color-text:#F7F8F8;--color-text-secondary:#818181;--color-border:#404040;--color-divider:#404040;--color-notch-bg:#242424;--color-notch-bar:#1C1C1C;--color-priority-critical:#DC3545;--color-priority-high:#ED7600;--color-priority-medium:#E4AD05;--color-priority-low:#6C757D;--color-status-todo:#6C757D;--color-status-inprogress:#0DCAF0;--color-status-review:#E4AD05;--color-status-completed:#198754;--color-status-archived:#6C757D;--color-tag-project:#6610F2;--color-tag-context:#20C997;--font-mono:"Ubuntu Mono","JetBrains Mono",Consolas,monospace;--font-sans:Segoe UI,"Inter",sans-serif}</style><style>*{margin:0;box-sizing:border-box}html,body{height:100%}body{background:var(--color-bg);font-family:var(--font-mono);padding:28px;color:var(--color-text)}</style></head><body>
+<div style="font-size:15px;font-weight:700">Tracking pipeline — the data loop behind every surface</div>
+<div style="font-size:10px;color:var(--color-text-secondary);margin:4px 0 22px">src/ActivityTracker/Tracking + Database → UI. Everything the user sees is a projection of activity.db.</div>
+<div style="display:flex;gap:14px;align-items:stretch">
+<div style="flex:1;display:flex;flex-direction:column;gap:10px">
+<div style="background:var(--color-card);border:1px solid var(--color-border);border-radius:12px;padding:12px"><div style="font-size:10px;font-weight:700;color:var(--color-accent)">SOURCES — always running</div><div style="font-size:10px;margin-top:8px;line-height:1.8;color:var(--color-text)">WindowTracker — foreground app + title (DPAPI-encrypted)<br>ClipboardTracker — copy actions<br>IdleDetector — keyboard/mouse idle &gt; threshold<br>Terminal commands — parsed into todos</div></div>
+<div style="background:var(--color-card);border:1px solid var(--color-border);border-radius:12px;padding:12px"><div style="font-size:10px;font-weight:700;color:var(--color-tag-context)">CONFIG</div><div style="font-size:10px;margin-top:8px;line-height:1.8;color:var(--color-text)">SettingsForm — idle threshold (1–120 min)<br>Start-with-Windows (registry Run key)<br>AppSettings.json in %LOCALAPPDATA%\ActivityTracker</div></div>
+</div>
+<div style="display:flex;align-items:center;color:var(--color-text-secondary);font-size:18px">→</div>
+<div style="flex:1.2;background:var(--color-card);border:1px solid var(--color-accent);border-radius:12px;padding:12px">
+<div style="font-size:10px;font-weight:700;color:var(--color-accent)">STORE — activity.db (SQLite)</div>
+<div style="font-size:10px;margin-top:8px;line-height:1.8;color:var(--color-text)">commands · notes · app_activity · copy_actions · todos · todo_notes<br>Migration.cs imports legacy history.jsonl / recent_apps.jsonl once</div>
+</div>
+<div style="display:flex;align-items:center;color:var(--color-text-secondary);font-size:18px">→</div>
+<div style="flex:1.2;background:var(--color-card);border:1px solid var(--color-border);border-radius:12px;padding:12px">
+<div style="font-size:10px;font-weight:700;color:var(--color-tag-project)">SURFACES — pages 01–05</div>
+<div style="font-size:10px;margin-top:8px;line-height:1.8;color:var(--color-text)">ResumeWindow tabs (activities / notes / copies)<br>ResumeNotification on idle return<br>TodoWindow list · detail · project<br>HotkeyOverlay + tray menu actions</div>
+</div>
+</div>
+<div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--color-border);font-size:10px;color:var(--color-text-secondary);line-height:1.7">Feedback edges: a note or copy written in any surface lands back in the store and resurfaces everywhere; /EXPORT writes project tasks out to CSV/Markdown.</div>
+</body></html>

@@ -1,0 +1,97 @@
+# Activity Tracker — Design Spec
+
+Agent-facing reference for the Activity Tracker UI. The canonical source is the
+Doop canvas `dREj2SqDE8` ("activity-tracker"); this directory is a dated
+snapshot — see `README.md` for how to re-export after design changes.
+
+The app is a Windows tray tool (C# WinForms, .NET 6) in `src/ActivityTracker`.
+Its real palette lives in `src/ActivityTracker/UI/UiStyle.cs`; the type scale in
+`src/ActivityTracker/UI/AppFonts.cs` (Ubuntu Mono everywhere). Token values
+below are the same ones the canvas uses.
+
+## Palette
+
+| Token | Value | Role |
+|---|---|---|
+| `--color-bg` | `#1C1C1C` | Window/page background |
+| `--color-bg-alt` | `#2B2B2B` | Inset surfaces: text areas, list backgrounds |
+| `--color-hover` | `#383838` | Hover / selected row |
+| `--color-card` | `#2C2C2C` | Cards, panels, menus, dialogs |
+| `--color-copy-bg` | `#363738` | Clipboard entry chips |
+| `--color-notch-bg` | `#242424` | Screen-attached notch container backdrop |
+| `--color-notch-bar` | `#1C1C1C` | Top notch bar |
+| `--color-text` | `#F7F8F8` | Primary text |
+| `--color-text-secondary` | `#818181` | Secondary / meta text |
+| `--color-border` / `--color-divider` | `#404040` | Card borders, dividers |
+| `--color-accent` | `#71D4DB` | **The only accent** — cyan-teal: buttons, selected tabs, icons |
+| `--color-accent-hover` | `#68C5CC` | Accent hover state |
+
+### Semantic colors (tasks only)
+
+| Priority | Value | Status | Value |
+|---|---|---|---|
+| critical | `#DC3545` | todo | `#6C757D` |
+| high | `#ED7600` | in-progress | `#0DCAF0` |
+| medium | `#E4AD05` | review | `#E4AD05` |
+| low | `#6C757D` | completed | `#198754` |
+| | | archived | `#6C757D` |
+
+Tags: `+project` = `#6610F2` (purple), `@context` = `#20C997` (teal-green).
+
+## Type
+
+- Font: **Ubuntu Mono** for everything (`--font-mono`); Segoe UI is the
+  `--font-sans` fallback only.
+- Scale: Title `13px` · Section `10px` (bold, letter-spaced caps) · Body
+  `10.5px` · Caption `8.5px` · Micro `7.5px` (badges, timestamps, pill letters).
+- Section labels use `letter-spacing: .5px`, weight 700, secondary color.
+
+## Shape & spacing
+
+- Card / dialog radius `14px`; screen-attached notch container `20px`
+  (pill-shaped top bar is `border-radius: 0 0 21px 21px` on a 42px bar);
+  pills / progress bars `999px` or half-height radius.
+- Spacing scale: `4 / 8 / 12 / 16px` (`--spacing-1..4`). Cards typically
+  `padding: 12–16px`, `border: 1px solid var(--color-border)`.
+- Surfaces layer: `--color-notch-bg` page → `--color-card` panels →
+  `--color-bg-alt` inner wells → `--color-copy-bg` chips.
+
+## Screen inventory
+
+Each HTML file is self-contained (token `:root` block injected). Directory =
+workflow page on the canvas.
+
+| File | Canvas frame | Recreates | Workflow loop |
+|---|---|---|---|
+| `frames/00-overview/workflow-map.html` | Workflow map | — | Index of all workflows |
+| `frames/01-system-tray/tray-context-menu.html` | Tray icon + context menu | `MainForm.cs` | Tray presence → menu actions |
+| `frames/01-system-tray/tray-balloon.html` | Tray balloon tip | `MainForm.cs` | Startup notification |
+| `frames/02-hotkey-overlay/overlay-bar.html` | Hotkey overlay bar | `HotkeyOverlay.cs` | Global hotkey → letter routing |
+| `frames/02-hotkey-overlay/routing-loop.html` | Hotkey routing loop | — | N/A/T/L/X → destinations |
+| `frames/03-notes/note-dialog-empty.html` | Note dialog empty | `NoteDialog.cs` | Composer, disabled send |
+| `frames/03-notes/note-dialog-filled.html` | Note dialog filled | `NoteDialog.cs` | Composer, enabled send |
+| `frames/03-notes/saved-note-surfaces.html` | Saved note surfaces | `ResumeWindow.cs`, `ResumeNotification.cs` | Note → SQLite → resurfacing |
+| `frames/04-resume-idle/resume-notification.html` | Resume notification notch | `ResumeNotification.cs` | Idle return → summary card |
+| `frames/04-resume-idle/resume-activities.html` | Resume window — Activities | `ResumeWindow.cs` | App/window/command/file/git summary |
+| `frames/04-resume-idle/resume-notes.html` | Resume window — Notes | `ResumeWindow.cs` | Recent notes, click-to-copy |
+| `frames/04-resume-idle/resume-copies.html` | Resume window — Copies | `ResumeWindow.cs` | Clipboard history, re-copy |
+| `frames/05-tasks/todo-list.html` | Todo window — task list | `TodoWindow.cs` | Slash-command task list |
+| `frames/05-tasks/todo-task-detail.html` | Todo window — task detail | `TodoWindow.cs` | Timeline, description, notes |
+| `frames/05-tasks/todo-project.html` | Todo window — project view | `TodoWindow.cs` | Project summary + next up |
+| `frames/05-tasks/todo-autocomplete.html` | Todo window — autocomplete | `TodoWindow.cs` | Command argument popup |
+| `frames/05-tasks/commands-help.html` | Commands help window | `TodoWindow.cs` (/HELP) | Command reference |
+| `frames/06-settings/settings-dialog.html` | Settings dialog | `SettingsForm.cs` | Idle threshold, autostart |
+| `frames/06-settings/tracking-pipeline.html` | Tracking pipeline | `Tracking/*`, `Database/*` | Sources → SQLite → surfaces |
+
+## Usage rules for agents
+
+- Dark theme only. Never introduce a light theme or a second accent color.
+- Accent `#71D4DB` is reserved for primary actions, selected state, and the
+  app glyph. Do not use it for decorative text.
+- Text on accent backgrounds is `--color-bg` (`#1C1C1C`), never white.
+- Priority/status/tag colors are semantic — only use them for their meaning
+  (priority pills, status badges, `+project`/`@context` tags).
+- Keep the compact density: body text ~10.5px, generous use of
+  `--color-text-secondary` for metadata.
+- Reuse tokens via `var(--…)` / `tokens.css`; do not hardcode hex values in
+  new markup.

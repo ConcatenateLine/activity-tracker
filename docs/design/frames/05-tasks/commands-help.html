@@ -1,0 +1,41 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet"><style>:root{--color-bg:#1C1C1C;--color-bg-alt:#2B2B2B;--color-hover:#383838;--color-card:#2C2C2C;--color-copy-bg:#363738;--color-accent:#71D4DB;--color-accent-hover:#68C5CC;--color-text:#F7F8F8;--color-text-secondary:#818181;--color-border:#404040;--color-divider:#404040;--color-notch-bg:#242424;--color-notch-bar:#1C1C1C;--color-priority-critical:#DC3545;--color-priority-high:#ED7600;--color-priority-medium:#E4AD05;--color-priority-low:#6C757D;--color-status-todo:#6C757D;--color-status-inprogress:#0DCAF0;--color-status-review:#E4AD05;--color-status-completed:#198754;--color-status-archived:#6C757D;--color-tag-project:#6610F2;--color-tag-context:#20C997;--font-mono:"Ubuntu Mono","JetBrains Mono",Consolas,monospace;--font-sans:Segoe UI,"Inter",sans-serif}</style><style>*{margin:0;box-sizing:border-box}html,body{height:100%}body{background:var(--color-bg);font-family:var(--font-mono);padding:24px;display:flex;justify-content:center;overflow:hidden}</style></head><body>
+<div style="width:650px;height:720px;background:var(--color-bg);border:1px solid var(--color-border);border-radius:8px;box-shadow:0 12px 40px rgba(0,0,0,.5);display:flex;flex-direction:column;overflow:hidden">
+<div style="height:30px;background:var(--color-bg-alt);border-bottom:1px solid var(--color-border);display:flex;align-items:center;padding:0 10px;gap:8px;flex:none"><span style="width:10px;height:10px;border-radius:50%;background:var(--color-priority-critical)"></span><span style="width:10px;height:10px;border-radius:50%;background:var(--color-priority-medium)"></span><span style="width:10px;height:10px;border-radius:50%;background:var(--color-status-completed)"></span><span style="margin-left:8px;font-size:10px;color:var(--color-text-secondary)">TODO Commands Help</span></div>
+<div style="flex:1;background:var(--color-bg-alt);padding:12px 14px;font-size:9.5px;line-height:1.5;color:var(--color-text);white-space:pre;overflow:hidden">TODO Commands:
+  /ADD &lt;title&gt; [priority] [project] [context] [due] [description]
+    Add a new task
+    Example: /ADD Fix bug Critical +auth @laptop due:2024-12-31 desc:Fix the authentication bug
+
+  /REMOVE &lt;shortkey&gt;
+    Delete a task
+    Example: /REMOVE TMA12
+
+  /UPDATE &lt;shortkey&gt; &lt;field&gt; &lt;value&gt;
+    Update a task field
+    Fields: status, priority, title, project, context, due, description
+    Example: /UPDATE TMA12 status Completed
+
+  /NOTE &lt;shortkey&gt; &lt;text&gt;
+    Add a note to a task
+
+  /FILTER &lt;type&gt; &lt;value&gt;
+    Filter tasks by type
+    Types: status, priority, project, context
+    Example: /FILTER status Todo
+
+  /FIND &lt;query&gt;
+    Find tasks by title or description
+    Example: /FIND bug
+
+  /SORT &lt;mode&gt;
+    Change list order: smart · due · priority · created · key
+
+  /SHOW &lt;shortkey&gt;   /DETAILS &lt;project&gt;
+    Open a task or project summary
+
+  /ARCHIVE &lt;shortkey&gt;   /CLEAR   /EXPORT &lt;project&gt; [csv|md]   /HELP
+
+Priority levels: Critical, High, Medium, Low
+Status values: Todo, InProgress, Review, Completed, Archived</div>
+</div>
+</body></html>
