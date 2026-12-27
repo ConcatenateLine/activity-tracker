@@ -63,25 +63,41 @@ workflow page on the canvas.
 
 | File | Canvas frame | Recreates | Workflow loop |
 |---|---|---|---|
-| `frames/00-overview/workflow-map.html` | Workflow map | — | Index of all workflows |
+| `frames/00-overview/workflow-map.html` | Workflow map | — | Index of all workflows + states coverage |
 | `frames/01-system-tray/tray-context-menu.html` | Tray icon + context menu | `MainForm.cs` | Tray presence → menu actions |
 | `frames/01-system-tray/tray-balloon.html` | Tray balloon tip | `MainForm.cs` | Startup notification |
+| `frames/01-system-tray/tray-balloon-note-saved.html` | Balloon — note saved | `MainForm.cs`, `NoteDialog.cs` | Save confirmation (target UX) |
 | `frames/02-hotkey-overlay/overlay-bar.html` | Hotkey overlay bar | `HotkeyOverlay.cs` | Global hotkey → letter routing |
 | `frames/02-hotkey-overlay/routing-loop.html` | Hotkey routing loop | — | N/A/T/L/X → destinations |
+| `frames/02-hotkey-overlay/overlay-key-feedback.html` | Overlay — key pressed | `HotkeyOverlay.cs` | Accent fill + route toast (target UX) |
 | `frames/03-notes/note-dialog-empty.html` | Note dialog empty | `NoteDialog.cs` | Composer, disabled send |
-| `frames/03-notes/note-dialog-filled.html` | Note dialog filled | `NoteDialog.cs` | Composer, enabled send |
+| `frames/03-notes/note-dialog-filled.html` | Note dialog filled | `NoteDialog.cs` | Composer, enabled send, inline key hints |
+| `frames/03-notes/note-dialog-limit.html` | Note dialog near limit | `NoteDialog.cs` | 146/150 counter warning (target UX) |
 | `frames/03-notes/saved-note-surfaces.html` | Saved note surfaces | `ResumeWindow.cs`, `ResumeNotification.cs` | Note → SQLite → resurfacing |
 | `frames/04-resume-idle/resume-notification.html` | Resume notification notch | `ResumeNotification.cs` | Idle return → summary card |
+| `frames/04-resume-idle/resume-notification-empty.html` | Notification — empty | `ResumeNotification.cs` | "Nothing to resume" state (target UX) |
 | `frames/04-resume-idle/resume-activities.html` | Resume window — Activities | `ResumeWindow.cs` | App/window/command/file/git summary |
 | `frames/04-resume-idle/resume-notes.html` | Resume window — Notes | `ResumeWindow.cs` | Recent notes, click-to-copy |
 | `frames/04-resume-idle/resume-copies.html` | Resume window — Copies | `ResumeWindow.cs` | Clipboard history, re-copy |
+| `frames/04-resume-idle/resume-window-empty-states.html` | Resume window — empty states | `ResumeWindow.cs` | Per-tab empty states (target UX) |
 | `frames/05-tasks/todo-list.html` | Todo window — task list | `TodoWindow.cs` | Slash-command task list |
+| `frames/05-tasks/todo-list-empty.html` | Todo window — empty list | `TodoWindow.cs` | Empty-state CTA (target UX) |
 | `frames/05-tasks/todo-task-detail.html` | Todo window — task detail | `TodoWindow.cs` | Timeline, description, notes |
 | `frames/05-tasks/todo-project.html` | Todo window — project view | `TodoWindow.cs` | Project summary + next up |
 | `frames/05-tasks/todo-autocomplete.html` | Todo window — autocomplete | `TodoWindow.cs` | Command argument popup |
+| `frames/05-tasks/autocomplete-no-match.html` | Autocomplete — no match | `TodoWindow.cs` | Valid-values suggestion (target UX) |
+| `frames/05-tasks/command-error-inline.html` | Command error inline | `TodoWindow.cs` | In-theme error + suggestion (target UX) |
+| `frames/05-tasks/remove-confirmation.html` | Remove confirmation | `TodoWindow.cs` | /REMOVE confirm dialog (target UX) |
+| `frames/05-tasks/command-result-toast.html` | Command result toast | `TodoWindow.cs` | /EXPORT success toast (target UX) |
 | `frames/05-tasks/commands-help.html` | Commands help window | `TodoWindow.cs` (/HELP) | Command reference |
-| `frames/06-settings/settings-dialog.html` | Settings dialog | `SettingsForm.cs` | Idle threshold, autostart |
+| `frames/06-settings/settings-dialog.html` | Settings dialog | `SettingsForm.cs` | Dark-themed controls (target UX), hotkey/data info |
 | `frames/06-settings/tracking-pipeline.html` | Tracking pipeline | `Tracking/*`, `Database/*` | Sources → SQLite → surfaces |
+
+Rows marked **(target UX)** document proposed improvements, not current code:
+dark-themed settings controls, inline command errors (replacing the native
+MessageBox), /REMOVE confirmation, success toasts, autocomplete no-match
+suggestions, per-tab/per-surface empty states, overlay key-press feedback, and
+the note-saved balloon. Treat them as the design to implement.
 
 ## Usage rules for agents
 

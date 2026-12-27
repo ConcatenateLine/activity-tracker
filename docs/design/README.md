@@ -31,12 +31,12 @@ docs/design/
 | Page | Page id | Contents |
 |---|---|---|
 | 00 · Overview | `dREj2SqDE8:page1` | Workflow map |
-| 01 · System Tray | `-3fFKBK7d8` | Tray menu, balloon |
-| 02 · Hotkey Overlay | `_98Nf0xAKP` | Overlay bar, routing |
-| 03 · Notes | `5QU1TyMGdB` | Dialog ×2, note surfaces |
-| 04 · Resume & Idle | `T4lZBjdS3E` | Notch, Resume ×3 tabs |
-| 05 · Tasks (TODO) | `U5jWnMeviC` | List, detail, project, autocomplete, help |
-| 06 · Settings & Tracking | `HDCrPg1UvT` | Settings, pipeline |
+| 01 · System Tray | `-3fFKBK7d8` | Tray menu, balloon, note-saved confirmation |
+| 02 · Hotkey Overlay | `_98Nf0xAKP` | Overlay bar, routing, key-press feedback |
+| 03 · Notes | `5QU1TyMGdB` | Dialog ×3 (empty/filled/near-limit), note surfaces |
+| 04 · Resume & Idle | `T4lZBjdS3E` | Notch + empty, Resume ×3 tabs + per-tab empty states |
+| 05 · Tasks (TODO) | `U5jWnMeviC` | List, detail, project, autocomplete ×2, error/confirm/toast states, empty list, help |
+| 06 · Settings & Tracking | `HDCrPg1UvT` | Settings (dark-themed target), pipeline |
 
 Canvas URL: `http://localhost:4400/c/dREj2SqDE8` (Doop desktop app).
 

@@ -1,6 +1,6 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet"><style>:root{--color-bg:#1C1C1C;--color-bg-alt:#2B2B2B;--color-hover:#383838;--color-card:#2C2C2C;--color-copy-bg:#363738;--color-accent:#71D4DB;--color-accent-hover:#68C5CC;--color-text:#F7F8F8;--color-text-secondary:#818181;--color-border:#404040;--color-divider:#404040;--color-notch-bg:#242424;--color-notch-bar:#1C1C1C;--color-priority-critical:#DC3545;--color-priority-high:#ED7600;--color-priority-medium:#E4AD05;--color-priority-low:#6C757D;--color-status-todo:#6C757D;--color-status-inprogress:#0DCAF0;--color-status-review:#E4AD05;--color-status-completed:#198754;--color-status-archived:#6C757D;--color-tag-project:#6610F2;--color-tag-context:#20C997;--font-mono:"Ubuntu Mono","JetBrains Mono",Consolas,monospace;--font-sans:Segoe UI,"Inter",sans-serif}</style><style>*{margin:0;box-sizing:border-box}body{background:var(--color-bg);color:var(--color-text);font-family:var(--font-mono);padding:32px}</style></head><body>
 <div style="font-size:20px;font-weight:700;letter-spacing:.5px">Activity Tracker — Interface Map</div>
-<div style="font-size:11px;color:var(--color-text-secondary);margin-top:6px">Current WinForms UI recreated frame-by-frame, grouped by feature workflow. Each page holds one workflow's complete loop.</div>
+<div style="font-size:11px;color:var(--color-text-secondary);margin-top:6px">Current WinForms UI recreated frame-by-frame, grouped by feature workflow. Each page holds one workflow's complete loop — happy path <b>and</b> its states (empty, error, confirm, success).</div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px">
 
 <div style="background:var(--color-card);border:1px solid var(--color-border);border-radius:14px;padding:16px">
@@ -9,7 +9,8 @@
 <div style="font-size:10.5px;line-height:1.9">
 • Tray icon + balloon "Running in the background"<br>
 • Context menu: Show Last Activity · Add Note… · Open Log Folder · Exit<br>
-<span style="color:var(--color-text-secondary)">Loop: right-click → pick action → window opens / app exits</span>
+• Save confirmation balloon "Note saved successfully"<br>
+<span style="color:var(--color-text-secondary)">Loop: right-click → pick action → window opens / app exits / note confirmed</span>
 </div></div>
 
 <div style="background:var(--color-card);border:1px solid var(--color-border);border-radius:14px;padding:16px">
@@ -18,6 +19,7 @@
 <div style="font-size:10.5px;line-height:1.9">
 • 520×40 pill, slides up from bottom-right, 5 s auto-dismiss<br>
 • N Add Note · A Last Activity · T Tasks · L Log Folder · X Exit<br>
+• Key-press feedback: segment fills accent + route toast<br>
 <span style="color:var(--color-text-secondary)">Loop: hotkey → pick letter → routed to the matching window</span>
 </div></div>
 
@@ -26,8 +28,9 @@
 <div style="font-size:10px;color:var(--color-text-secondary);margin:4px 0 10px">NoteDialog.cs — quick capture</div>
 <div style="font-size:10.5px;line-height:1.9">
 • 460×232 composer card, placeholder, 150-char counter, ➤ send<br>
-• Enter submits · Esc cancels · Shift+Enter newline<br>
-<span style="color:var(--color-text-secondary)">Loop: open → type → send → saved to SQLite → resurfaces in Resume &amp; Idle</span>
+• Enter submits · Shift+Enter newline · Esc cancels · inline key hints<br>
+• Near-limit counter warning (146/150)<br>
+<span style="color:var(--color-text-secondary)">Loop: open → type → send → tray confirms → resurfaces in Resume &amp; Idle</span>
 </div></div>
 
 <div style="background:var(--color-card);border:1px solid var(--color-border);border-radius:14px;padding:16px">
@@ -35,6 +38,7 @@
 <div style="font-size:10px;color:var(--color-text-secondary);margin:4px 0 10px">ResumeNotification.cs + ResumeWindow.cs</div>
 <div style="font-size:10.5px;line-height:1.9">
 • Notch notification on idle return: work, notes, click-to-copy clipboard rows<br>
+• Purpose-built empty states per tab + notification<br>
 • Resume window 760×550: Activities / Notes / Copies tabs, Ctrl+Tab cycles<br>
 <span style="color:var(--color-text-secondary)">Loop: idle &gt; threshold → notch slides down → read / re-copy → dismiss</span>
 </div></div>
@@ -44,7 +48,8 @@
 <div style="font-size:10px;color:var(--color-text-secondary);margin:4px 0 10px">TodoWindow.cs — command-driven task manager</div>
 <div style="font-size:10.5px;line-height:1.9">
 • Notch panel: task list → task detail → project summary (Esc / ← back)<br>
-• Slash-command input with autocomplete, /HELP reference, filters &amp; sort<br>
+• Slash-command input with autocomplete (+ no-match suggestions), /HELP<br>
+• Empty list CTA · inline errors · /REMOVE confirm · success toasts<br>
 <span style="color:var(--color-text-secondary)">Loop: /ADD → list → open detail → /UPDATE /NOTE /DONE → /FILTER /FIND → /EXPORT</span>
 </div></div>
 
@@ -52,11 +57,12 @@
 <div style="font-size:13px;font-weight:700;color:var(--color-accent)">06 · Settings &amp; Tracking</div>
 <div style="font-size:10px;color:var(--color-text-secondary);margin:4px 0 10px">SettingsForm.cs + Tracking/* — the data loop</div>
 <div style="font-size:10.5px;line-height:1.9">
-• Settings dialog: idle threshold (1–120 min), start-with-Windows<br>
+• Settings dialog (dark-themed): idle threshold stepper, start-with-Windows<br>
+• Read-only info: global hotkey, data location<br>
 • Trackers: window titles (DPAPI), clipboard, commands → SQLite<br>
 <span style="color:var(--color-text-secondary)">Loop: track → store → surface in Resume / Notification / Tasks</span>
 </div></div>
 
 </div>
-<div style="margin-top:20px;font-size:10px;color:var(--color-text-secondary)">Source: src/ActivityTracker (C# WinForms, .NET 6). Dark theme values lifted from UiStyle.cs.</div>
+<div style="margin-top:20px;font-size:10px;color:var(--color-text-secondary)">Source: src/ActivityTracker (C# WinForms, .NET 6). Dark theme values lifted from UiStyle.cs. Frames marked as states/feedback are target UX — see page captions for the behavior each documents.</div>
 </body></html>
