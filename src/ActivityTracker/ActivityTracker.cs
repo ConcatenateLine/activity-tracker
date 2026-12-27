@@ -85,6 +85,7 @@ namespace ActivityTracker
             var contextMenu = new ContextMenuStrip();
             contextMenu.Items.Add("Show Last Activity").Click += (s, e) => ShowResumeWindow();
             contextMenu.Items.Add("Add Note...").Click += (s, e) => ShowNoteDialog();
+            contextMenu.Items.Add("Tasks...").Click += (s, e) => ShowTodoWindow();
             contextMenu.Items.Add("-");
             contextMenu.Items.Add("Settings...").Click += (s, e) => ShowSettings();
             contextMenu.Items.Add("Open Log Folder").Click += (s, e) => System.Diagnostics.Process.Start("explorer.exe", _appDataPath);
