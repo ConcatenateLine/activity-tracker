@@ -95,7 +95,7 @@ workflow page on the canvas.
 | `frames/05-tasks/command-error-inline.html` | Command error reply | `TodoWindow.cs` | Error as assistant row in Resume Log tab + suggestion (target UX) |
 | `frames/05-tasks/remove-confirmation.html` | Remove confirmation | `TodoWindow.cs` | /REMOVE confirm as inline assistant row in Resume Log tab (target UX) |
 | `frames/05-tasks/command-success-reply.html` | Command success reply | `TodoWindow.cs` | /EXPORT success as assistant row in Resume Log tab (target UX) |
-| `frames/05-tasks/commands-help.html` | Commands help window | `TodoWindow.cs` (/HELP) | Command reference |
+| `frames/05-tasks/commands-help.html` | Commands help window | `TodoWindow.cs` (/HELP) | Grouped command reference in notch chrome + legend (target UX — replaces unstyled Form) |
 | `frames/06-settings/settings-dialog.html` | Settings dialog | `SettingsForm.cs` | Dark-themed controls (target UX), hotkey/data info |
 | `frames/06-settings/tracking-pipeline.html` | Tracking pipeline | `Tracking/*`, `Database/*` | Sources → SQLite → surfaces |
 
