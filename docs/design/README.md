@@ -34,8 +34,8 @@ docs/design/
 | 01 · System Tray | `-3fFKBK7d8` | Tray menu (+paused state), balloons ×3, icon states + tooltip |
 | 02 · Hotkey Overlay | `_98Nf0xAKP` | Overlay bar, routing, key feedback, invalid-key guard, hotkey conflict |
 | 03 · Notes | `5QU1TyMGdB` | Dialog ×3 (empty/filled/long-note), note surfaces |
-| 04 · Resume & Idle | `T4lZBjdS3E` | Notch + empty, Resume ×3 tabs (search, pager, day groups, notes master-detail) + per-tab empty states |
-| 05 · Tasks (TODO) | `U5jWnMeviC` | List, detail, project, autocomplete ×2, error/confirm/toast states, empty list, help |
+| 04 · Resume & Idle | `T4lZBjdS3E` | Notch + empty, Resume ×4 tabs (search, pager, day groups, notes master-detail, command-log chat) + per-tab empty states |
+| 05 · Tasks (TODO) | `U5jWnMeviC` | List, detail, project, autocomplete ×2, error/confirm/success reply states, empty list, help |
 | 06 · Settings & Tracking | `HDCrPg1UvT` | Settings (dark-themed target), pipeline |
 
 Canvas URL: `http://localhost:4400/c/dREj2SqDE8` (Doop desktop app).

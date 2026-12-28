@@ -84,6 +84,7 @@ workflow page on the canvas.
 | `frames/04-resume-idle/resume-activities.html` | Resume window — Activities | `ResumeWindow.cs` | Sidebar: tabs + custom date/time range filters; day-grouped rows, type chips, search, pager (target UX) |
 | `frames/04-resume-idle/resume-notes.html` | Resume window — Notes | `ResumeWindow.cs` | Sidebar: tabs + TOPICS classifier; master-detail list/markdown detail, search, pager (target UX) |
 | `frames/04-resume-idle/resume-copies.html` | Resume window — Copies | `ResumeWindow.cs` | Sidebar: tabs + custom date/time range filters; clipboard history, search, pager, copy-back (target UX) |
+| `frames/04-resume-idle/resume-command-log.html` | Resume window — Command log | `ResumeWindow.cs`, `TodoWindow.cs` | 4th tab: chat transcript of Tasks-window commands + replies, TYPE chips, date filter, search, pager (target UX) |
 | `frames/04-resume-idle/resume-window-empty-states.html` | Resume window — empty states | `ResumeWindow.cs` | Per-tab empty states (target UX) |
 | `frames/05-tasks/todo-list.html` | Todo window — task list | `TodoWindow.cs` | Slash-command task list |
 | `frames/05-tasks/todo-list-empty.html` | Todo window — empty list | `TodoWindow.cs` | Empty-state CTA (target UX) |
@@ -91,9 +92,9 @@ workflow page on the canvas.
 | `frames/05-tasks/todo-project.html` | Todo window — project view | `TodoWindow.cs` | Project summary + next up |
 | `frames/05-tasks/todo-autocomplete.html` | Todo window — autocomplete | `TodoWindow.cs` | Command argument popup |
 | `frames/05-tasks/autocomplete-no-match.html` | Autocomplete — no match | `TodoWindow.cs` | Valid-values suggestion (target UX) |
-| `frames/05-tasks/command-error-inline.html` | Command error inline | `TodoWindow.cs` | In-theme error + suggestion (target UX) |
-| `frames/05-tasks/remove-confirmation.html` | Remove confirmation | `TodoWindow.cs` | /REMOVE confirm dialog (target UX) |
-| `frames/05-tasks/command-result-toast.html` | Command result toast | `TodoWindow.cs` | /EXPORT success toast (target UX) |
+| `frames/05-tasks/command-error-inline.html` | Command error reply | `TodoWindow.cs` | Error as assistant row in Resume Log tab + suggestion (target UX) |
+| `frames/05-tasks/remove-confirmation.html` | Remove confirmation | `TodoWindow.cs` | /REMOVE confirm as inline assistant row in Resume Log tab (target UX) |
+| `frames/05-tasks/command-success-reply.html` | Command success reply | `TodoWindow.cs` | /EXPORT success as assistant row in Resume Log tab (target UX) |
 | `frames/05-tasks/commands-help.html` | Commands help window | `TodoWindow.cs` (/HELP) | Command reference |
 | `frames/06-settings/settings-dialog.html` | Settings dialog | `SettingsForm.cs` | Dark-themed controls (target UX), hotkey/data info |
 | `frames/06-settings/tracking-pipeline.html` | Tracking pipeline | `Tracking/*`, `Database/*` | Sources → SQLite → surfaces |
