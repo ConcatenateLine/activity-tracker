@@ -79,7 +79,7 @@ workflow page on the canvas.
 | `frames/03-notes/note-dialog-filled.html` | Note dialog filled | `NoteDialog.cs` | Composer, enabled send, inline key hints |
 | `frames/03-notes/note-dialog-limit.html` | Note dialog near limit | `NoteDialog.cs` | 146/150 counter warning (target UX) |
 | `frames/03-notes/saved-note-surfaces.html` | Saved note surfaces | `ResumeWindow.cs`, `ResumeNotification.cs` | Note → SQLite → resurfacing |
-| `frames/04-resume-idle/resume-notification.html` | Resume notification notch | `ResumeNotification.cs` | Idle return → summary card; expanded layout = stacked sections × 3-col grid, idle caption, View-all (target UX) |
+| `frames/04-resume-idle/resume-notification.html` | Resume notification notch | `ResumeNotification.cs` | Idle return → summary card; wide low-profile layout = 3 side-by-side sections of compact timestamped rows, idle caption, View-all (target UX) |
 | `frames/04-resume-idle/resume-notification-empty.html` | Notification — empty | `ResumeNotification.cs` | "Nothing to resume" state (target UX) |
 | `frames/04-resume-idle/resume-activities.html` | Resume window — Activities | `ResumeWindow.cs` | Sidebar: tabs + custom date/time range filters; day-grouped rows, type chips, search, pager (target UX) |
 | `frames/04-resume-idle/resume-notes.html` | Resume window — Notes | `ResumeWindow.cs` | Sidebar: tabs + TOPICS classifier; master-detail list/markdown detail, search, pager (target UX) |
@@ -108,8 +108,9 @@ tracking with dimmed menu state, themed error balloons (replacing the native
 `MessageBox` in `AppSettings.Save`), dynamic tray icon states, and the live
 status tooltip; overlay key guard (only N/A/T/L/X route, Esc cancels, modified
 combos ignored), invalid-key feedback, and hotkey-registration failure
-surface; expanded resume notch (stacked section cards with a 3-column item
-grid, elapsed idle-time caption, View-all action); Resume window widened to
+surface; expanded resume notch (wide ~920px low-profile card, three
+side-by-side sections of compact timestamped rows, elapsed idle-time
+caption, View-all action); Resume window widened to
 ~880px with search across all tabs, numbered pagination per tab, Activities
 grouped by day with type chips, and a Notes master-detail view (list left,
 detail pane renders the note as small markdown — headings, inline code,
