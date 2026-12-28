@@ -77,7 +77,7 @@ workflow page on the canvas.
 | `frames/02-hotkey-overlay/overlay-hotkey-conflict.html` | Hotkey conflict | `ActivityTracker.cs`, `HockeyManager.cs` | RegisterHotKey failure balloon + rebind (target UX) |
 | `frames/03-notes/note-dialog-empty.html` | Note dialog empty | `NoteDialog.cs` | Composer, disabled send |
 | `frames/03-notes/note-dialog-filled.html` | Note dialog filled | `NoteDialog.cs` | Composer, enabled send, markdown + auto-topic hint, inline key hints |
-| `frames/03-notes/note-dialog-limit.html` | Note dialog near limit | `NoteDialog.cs` | 146/150 counter warning (target UX) |
+| `frames/03-notes/note-dialog-long.html` | Note dialog long note | `NoteDialog.cs` | No character limit — live counter only (target UX) |
 | `frames/03-notes/saved-note-surfaces.html` | Saved note surfaces | `ResumeWindow.cs`, `ResumeNotification.cs` | Note → SQLite → master-detail + topics + markdown render + notch rows (target UX) |
 | `frames/04-resume-idle/resume-notification.html` | Resume notification notch | `ResumeNotification.cs` | Idle return → summary card; wide low-profile layout = 3 side-by-side sections of compact timestamped rows, idle caption, View-all (target UX) |
 | `frames/04-resume-idle/resume-notification-empty.html` | Notification — empty | `ResumeNotification.cs` | "Nothing to resume" state (target UX) |
