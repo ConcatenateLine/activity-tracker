@@ -81,9 +81,9 @@ workflow page on the canvas.
 | `frames/03-notes/saved-note-surfaces.html` | Saved note surfaces | `ResumeWindow.cs`, `ResumeNotification.cs` | Note → SQLite → resurfacing |
 | `frames/04-resume-idle/resume-notification.html` | Resume notification notch | `ResumeNotification.cs` | Idle return → summary card; expanded layout = stacked sections × 3-col grid, idle caption, View-all (target UX) |
 | `frames/04-resume-idle/resume-notification-empty.html` | Notification — empty | `ResumeNotification.cs` | "Nothing to resume" state (target UX) |
-| `frames/04-resume-idle/resume-activities.html` | Resume window — Activities | `ResumeWindow.cs` | Day-grouped activity rows with type chips, search, numbered pager (target UX) |
-| `frames/04-resume-idle/resume-notes.html` | Resume window — Notes | `ResumeWindow.cs` | Master-detail: note list left, rendered-markdown detail right, search, pager (target UX) |
-| `frames/04-resume-idle/resume-copies.html` | Resume window — Copies | `ResumeWindow.cs` | Clipboard history with search, numbered pager, copy-back (target UX) |
+| `frames/04-resume-idle/resume-activities.html` | Resume window — Activities | `ResumeWindow.cs` | Sidebar: tabs + custom date/time range filters; day-grouped rows, type chips, search, pager (target UX) |
+| `frames/04-resume-idle/resume-notes.html` | Resume window — Notes | `ResumeWindow.cs` | Sidebar: tabs + TOPICS classifier; master-detail list/markdown detail, search, pager (target UX) |
+| `frames/04-resume-idle/resume-copies.html` | Resume window — Copies | `ResumeWindow.cs` | Sidebar: tabs + custom date/time range filters; clipboard history, search, pager, copy-back (target UX) |
 | `frames/04-resume-idle/resume-window-empty-states.html` | Resume window — empty states | `ResumeWindow.cs` | Per-tab empty states (target UX) |
 | `frames/05-tasks/todo-list.html` | Todo window — task list | `TodoWindow.cs` | Slash-command task list |
 | `frames/05-tasks/todo-list-empty.html` | Todo window — empty list | `TodoWindow.cs` | Empty-state CTA (target UX) |
@@ -113,7 +113,11 @@ grid, elapsed idle-time caption, View-all action); Resume window widened to
 ~880px with search across all tabs, numbered pagination per tab, Activities
 grouped by day with type chips, and a Notes master-detail view (list left,
 detail pane renders the note as small markdown — headings, inline code,
-lists, bold). Treat them as the design to implement.
+lists, bold). The sidebar below the tabs hosts per-tab filters: Activities
+and Copies get custom date (from–to inputs + Today/Yesterday/7 days/All
+presets) and time (HH:MM range + Any time/AM/PM presets) controls; Notes
+gets a TOPICS classifier chip row (#deploy/#review/#bug/#idea/#meeting)
+with colored topic tags on items. Treat them as the design to implement.
 
 ## Usage rules for agents
 
