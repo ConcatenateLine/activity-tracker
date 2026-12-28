@@ -85,11 +85,13 @@ workflow page on the canvas.
 | `frames/04-resume-idle/resume-notes.html` | Resume window — Notes | `ResumeWindow.cs` | Sidebar: tabs + TOPICS classifier; master-detail list/markdown detail, search, pager (target UX) |
 | `frames/04-resume-idle/resume-copies.html` | Resume window — Copies | `ResumeWindow.cs` | Sidebar: tabs + custom date/time range filters; clipboard history, search, pager, copy-back (target UX) |
 | `frames/04-resume-idle/resume-command-log.html` | Resume window — Command log | `ResumeWindow.cs`, `TodoWindow.cs` | 4th tab: chat transcript of Tasks-window commands + replies, TYPE chips, date filter, search, pager (target UX) |
+| `frames/04-resume-idle/resume-projects.html` | Resume window — Projects | `ResumeWindow.cs`, `TodoWindow.cs` | 5th tab: gantt lanes per project + No project (Project == null), range/status filters, start→due bars (target UX — needs TodoEntry.StartDate) |
 | `frames/04-resume-idle/resume-window-empty-states.html` | Resume window — empty states | `ResumeWindow.cs` | Per-tab empty states (target UX) |
 | `frames/05-tasks/todo-list.html` | Todo window — task list | `TodoWindow.cs` | Slash-command task list |
 | `frames/05-tasks/todo-list-empty.html` | Todo window — empty list | `TodoWindow.cs` | Empty-state CTA (target UX) |
 | `frames/05-tasks/todo-task-detail.html` | Todo window — task detail | `TodoWindow.cs` | Timeline, description, notes |
-| `frames/05-tasks/todo-project.html` | Todo window — project view | `TodoWindow.cs` | Project summary + next up |
+| `frames/05-tasks/todo-project.html` | Todo window — project view | `TodoWindow.cs` | Project summary + next up + /GANTT hint |
+| `frames/05-tasks/todo-gantt.html` | Todo window — gantt view | `TodoWindow.cs` (/GANTT) | Per-project task schedule: start→due bars, today marker, status colors (target UX — needs TodoEntry.StartDate) |
 | `frames/05-tasks/todo-autocomplete.html` | Todo window — autocomplete | `TodoWindow.cs` | Command argument popup |
 | `frames/05-tasks/autocomplete-no-match.html` | Autocomplete — no match | `TodoWindow.cs` | Valid-values suggestion (target UX) |
 | `frames/05-tasks/command-error-inline.html` | Command error reply | `TodoWindow.cs` | Error as assistant row in Resume Log tab + suggestion (target UX) |
