@@ -11,7 +11,6 @@ namespace ActivityTracker.Tracking
     {
         #nullable enable
         private readonly SQLiteDatabase _database;
-        private readonly NotifyIcon _trayIcon;
         private Timer? _timer;
         private bool _wasIdle = false;
         private const int PollIntervalMs = 3000; // 3 seconds
@@ -26,8 +25,8 @@ namespace ActivityTracker.Tracking
         public IdleDetector(SQLiteDatabase database, NotifyIcon trayIcon, AppSettings settings)
         {
             _database = database;
-            _trayIcon = trayIcon;
             _settings = settings;
+            _ = trayIcon; // retained for call-site compatibility
         }
 
         public void Start()
@@ -104,9 +103,13 @@ namespace ActivityTracker.Tracking
             {
                 System.Diagnostics.Debug.WriteLine($"Resume toast error: {ex.Message}");
 
-                // Fall back to the balloon tip if the custom toast fails for any reason
-                // (e.g. no primary screen available in an unusual session state).
-                _trayIcon.ShowBalloonTip(5000, "Welcome back!", "Activity resumed.", ToolTipIcon.Info);
+                // Fall back to the themed toast if the custom resume notch fails
+                // for any reason (e.g. no primary screen in an unusual session state).
+                ActivityTracker.UI.TrayToast.Show(
+                    ActivityTracker.UI.TrayToastKind.Info,
+                    "Welcome back!",
+                    "Activity resumed.",
+                    3000);
             }
         }
     }

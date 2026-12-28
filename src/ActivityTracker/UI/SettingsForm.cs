@@ -118,8 +118,21 @@ namespace ActivityTracker.UI
             Settings.IdleThresholdMinutes = (int)_idleThreshold.Value;
             Settings.StartWithWindows = _startWithWindows.Checked;
 
-            if (Settings.Save())
+            if (Settings.Save(out var error))
+            {
                 DialogResult = DialogResult.OK;
+            }
+            else
+            {
+                // Themed toast replaces the native MessageBox from AppSettings.Save.
+                TrayToast.Show(
+                    TrayToastKind.Error,
+                    "Could not save settings",
+                    "%LOCALAPPDATA% is not writable or the settings file is locked. " +
+                    "Your change was not applied." +
+                    (string.IsNullOrWhiteSpace(error) ? "" : $"\n{error}"),
+                    4000);
+            }
         }
     }
 }

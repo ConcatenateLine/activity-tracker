@@ -20,6 +20,8 @@ namespace ActivityTracker
         private IdleDetector? _idleDetector;
         private HotkeyWindow? _hotkeyWindow;
         private HotkeyOverlay? _overlay;
+        private TrayMenu? _trayMenu;
+        private System.Windows.Forms.Timer? _tooltipTimer;
         private bool _listeningMode = false;
 
         private readonly string _appDataPath;
@@ -46,6 +48,8 @@ namespace ActivityTracker
                 if (e.Category == UserPreferenceCategory.General)
                     UiStyle.RefreshFromSystem();
             };
+
+            UiStyle.ThemeChanged += OnThemeChanged;
 
             RunMigration();
             SetupTrayIcon();
@@ -77,25 +81,73 @@ namespace ActivityTracker
         {
             _trayIcon = new NotifyIcon
             {
-                Icon = IconGenerator.CreateCustomIcon(),
+                Icon = IconGenerator.CreateCustomIcon(UiStyle.Accent),
                 Text = "Activity Tracker",
                 Visible = true
             };
 
-            var contextMenu = new ContextMenuStrip();
-            contextMenu.Items.Add("Show Last Activity").Click += (s, e) => ShowResumeWindow();
-            contextMenu.Items.Add("Add Note...").Click += (s, e) => ShowNoteDialog();
-            contextMenu.Items.Add("Tasks...").Click += (s, e) => ShowTodoWindow();
-            contextMenu.Items.Add("-");
-            contextMenu.Items.Add("Settings...").Click += (s, e) => ShowSettings();
-            contextMenu.Items.Add("Open Log Folder").Click += (s, e) => System.Diagnostics.Process.Start("explorer.exe", _appDataPath);
-            contextMenu.Items.Add("Exit").Click += (s, e) => ExitThread();
+            _trayMenu = new TrayMenu(
+                ShowResumeWindow,
+                ShowNoteDialog,
+                ShowTodoWindow,
+                ShowSettings,
+                () => System.Diagnostics.Process.Start("explorer.exe", _appDataPath),
+                ExitThread,
+                ShowAbout);
 
-            _trayIcon.ContextMenuStrip = contextMenu;
+            _trayIcon.ContextMenuStrip = _trayMenu.Menu;
+            _trayMenu.Menu.Opening += (s, e) => UpdateTrayTooltip();
 
             _trayIcon.MouseDoubleClick += (s, e) => ShowResumeWindow();
 
-            _trayIcon.ShowBalloonTip(1500, "Activity Tracker", "Running in the background.", ToolTipIcon.Info);
+            UpdateTrayTooltip();
+            _tooltipTimer = new System.Windows.Forms.Timer { Interval = 60_000 };
+            _tooltipTimer.Tick += (s, e) => UpdateTrayTooltip();
+            _tooltipTimer.Start();
+
+            TrayToast.Show(
+                TrayToastKind.Info,
+                "Activity Tracker",
+                "Running in the background.",
+                1500);
+        }
+
+        private void OnThemeChanged()
+        {
+            if (_trayIcon == null) return;
+            var old = _trayIcon.Icon;
+            _trayIcon.Icon = IconGenerator.CreateCustomIcon(UiStyle.Accent);
+            old?.Dispose();
+        }
+
+        /// <summary>
+        /// Live tray tooltip: "on · last activity HH:MM" (NotifyIcon.Text is
+        /// capped at 63 chars by Windows). Refreshed on state change, menu open
+        /// and a slow 1-minute timer.
+        /// </summary>
+        private void UpdateTrayTooltip()
+        {
+            if (_trayIcon == null || _database == null) return;
+
+            string text = "Activity Tracker — on";
+            try
+            {
+                var latest = _database.GetRecentAppActivity(1);
+                if (latest.Count > 0)
+                    text = $"Activity Tracker — on · last activity {latest[0].Timestamp:HH:mm}";
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Tray tooltip error: {ex.Message}");
+            }
+
+            _trayIcon.Text = text.Length <= 63 ? text : text.Substring(0, 63);
+        }
+
+        private void ShowAbout()
+        {
+            using var about = new AboutForm();
+            about.ShowDialog();
         }
 
         private void SetupWindowTracking()
@@ -135,7 +187,7 @@ namespace ActivityTracker
             {
                 // IdleDetector reads the shared settings object on every poll, so the
                 // new threshold takes effect without restarting the application.
-                _trayIcon.ShowBalloonTip(1500, "Activity Tracker", "Settings saved.", ToolTipIcon.Info);
+                TrayToast.Show(TrayToastKind.Info, "Activity Tracker", "Settings saved.", 1500);
             }
         }
 
@@ -159,6 +211,10 @@ namespace ActivityTracker
 
         protected override void ExitThreadCore()
         {
+            UiStyle.ThemeChanged -= OnThemeChanged;
+            _tooltipTimer?.Dispose();
+            _trayMenu?.Dispose();
+
             if (_hotkeyWindow != null)
             {
                 HotkeyManager.UnregisterHotKey(_hotkeyWindow.Handle, 1);

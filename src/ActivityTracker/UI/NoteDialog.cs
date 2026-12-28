@@ -70,11 +70,7 @@ namespace ActivityTracker.UI
 
                 if (result == DialogResult.OK)
                 {
-                    trayIcon?.ShowBalloonTip(
-                        1000,
-                        "Note",
-                        "Note saved successfully",
-                        ToolTipIcon.Info);
+                    TrayToast.ShowNoteSaved();
                 }
             }
             finally

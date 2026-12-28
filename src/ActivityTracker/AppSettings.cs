@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.IO;
 using System.Text.Json;
@@ -48,7 +49,14 @@ namespace ActivityTracker
             };
         }
 
-        public bool Save()
+        public bool Save() => Save(out _);
+
+        /// <summary>
+        /// Persists settings without showing a native MessageBox. On failure,
+        /// returns false and reports the reason via <paramref name="errorMessage"/>
+        /// so the caller can display a themed error toast.
+        /// </summary>
+        public bool Save(out string? errorMessage)
         {
             try
             {
@@ -63,15 +71,12 @@ namespace ActivityTracker
 
                 File.WriteAllText(SettingsFilePath, json);
                 SetStartup(StartWithWindows);
+                errorMessage = null;
                 return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    $"Could not save Activity Tracker settings.\n\n{ex.Message}",
-                    "Activity Tracker",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                errorMessage = ex.Message;
                 return false;
             }
         }
