@@ -1,0 +1,132 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet"><style>:root {
+  /* Surfaces */
+  --color-bg: #1C1C1C;            /* window / page background            */
+  --color-bg-alt: #2B2B2B;        /* inset text surfaces, list bg        */
+  --color-hover: #383838;         /* hover / selected row                */
+  --color-card: #2C2C2C;          /* cards, panels                       */
+  --color-copy-bg: #363738;       /* clipboard entry chips               */
+  --color-notch-bg: #242424;      /* screen-attached notch container     */
+  --color-notch-bar: #1C1C1C;     /* top notch bar                       */
+
+  /* Text & lines */
+  --color-text: #F7F8F8;          /* primary text                        */
+  --color-text-secondary: #818181;/* secondary / meta text               */
+  --color-border: #404040;        /* card borders, dividers              */
+  --color-divider: #404040;       /* alias of --color-border (UiStyle.Divider) */
+
+  /* Accent — the ONLY accent */
+  --color-accent: #71D4DB;        /* cyan-teal, buttons/selected tab     */
+  --color-accent-hover: #68C5CC;
+
+  /* Priority (task pill letters) */
+  --color-priority-critical: #DC3545;
+  --color-priority-high: #ED7600;
+  --color-priority-medium: #E4AD05;
+  --color-priority-low: #6C757D;
+
+  /* Status (task badges) */
+  --color-status-todo: #6C757D;
+  --color-status-inprogress: #0DCAF0;
+  --color-status-review: #E4AD05;
+  --color-status-completed: #198754;
+  --color-status-archived: #6C757D;
+
+  /* Tag colors */
+  --color-tag-project: #6610F2;   /* +project chips                      */
+  --color-tag-context: #20C997;   /* @context chips                      */
+
+  /* Shape */
+  --radius-card: 14px;            /* cards, dialogs                      */
+  --radius-notch: 20px;           /* screen-attached notch container     */
+  --radius-pill: 999px;           /* send button, progress bars          */
+
+  /* Spacing */
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+
+  /* Type — Ubuntu Mono everywhere (AppFonts.cs) */
+  --font-mono: "Ubuntu Mono", "JetBrains Mono", Consolas, monospace;
+  --font-sans: Segoe UI, "Inter", sans-serif;
+
+  /* Type scale */
+  --text-title: 13px;             /* screen/section titles, task names   */
+  --text-section: 10px;           /* bold section labels ("NOTES")       */
+  --text-body: 10.5px;            /* primary readable content            */
+  --text-caption: 8.5px;          /* secondary/meta text                 */
+  --text-micro: 7.5px;            /* badges, timestamps, pill letters    */
+}</style><style>*{margin:0;box-sizing:border-box}html,body{height:100%}body{background:var(--color-bg);font-family:var(--font-mono);color:var(--color-text);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:20px}
+.label{font-size:var(--text-section);font-weight:700;letter-spacing:.8px;color:var(--color-text-secondary);text-transform:uppercase}
+.row{display:flex;align-items:center;gap:10px;font-size:var(--text-body);min-height:28px}
+.key{width:132px;color:var(--color-text-secondary);flex:none}
+.muted{color:var(--color-text-secondary);font-size:var(--text-caption)}
+.stepper{display:flex;align-items:center;border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg);overflow:hidden}
+.stepper-btn{width:24px;height:26px;display:flex;align-items:center;justify-content:center;color:var(--color-text-secondary);font-size:12px}
+.stepper-val{width:36px;text-align:center;color:var(--color-text-secondary);font-weight:700;font-size:var(--text-body)}
+.check{width:14px;height:14px;border:1px solid var(--color-border);border-radius:3px;background:var(--color-bg);position:relative;flex:none}
+.check.on{background:var(--color-accent);border-color:var(--color-accent);opacity:.55}
+.check.on::after{content:"?";position:absolute;left:2px;top:0;color:var(--color-bg);font-size:9px;font-weight:700;line-height:14px}
+.kbd{display:inline-flex;align-items:center;padding:4px 10px;border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg);color:var(--color-text-secondary);font-size:var(--text-body);min-width:150px}
+.link{color:var(--color-text-secondary);font-size:var(--text-caption)}
+.divider{height:1px;background:var(--color-border);margin:12px 0}
+.btn{padding:7px 18px;border-radius:6px;font-size:var(--text-body);font-family:var(--font-mono)}
+.btn-ghost{border:1px solid var(--color-border);background:var(--color-bg-alt);color:var(--color-text)}
+.btn-primary{border:1px solid var(--color-border);background:var(--color-hover);color:var(--color-text-secondary);font-weight:700}</style></head><body>
+<div style="width:480px;background:var(--color-card);border:1px solid var(--color-border);border-radius:var(--radius-card);box-shadow:0 10px 30px rgba(0,0,0,.5);padding:18px 20px 16px 20px;position:relative;overflow:hidden">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+    <div>
+      <div style="font-size:var(--text-title);font-weight:700;color:var(--color-text)">Activity Tracker Settings</div>
+      <div style="font-size:var(--text-caption);color:var(--color-text-secondary);margin-top:4px">Configure tracking, startup, hotkeys, and local data.</div>
+    </div>
+    <div style="font-size:10px;color:var(--color-text-secondary);border:1px solid var(--color-border);border-radius:6px;padding:4px 8px;background:var(--color-bg-alt)">Esc</div>
+  </div>
+
+  <div style="margin-top:14px;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid rgba(237,118,0,.45);border-left:4px solid var(--color-priority-high);border-radius:8px;background:rgba(237,118,0,.08)">
+    <div style="width:18px;height:18px;border-radius:999px;background:rgba(237,118,0,.18);color:var(--color-priority-high);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex:none;line-height:1">!</div>
+    <div style="min-width:0">
+      <div style="font-size:var(--text-body);color:var(--color-text);font-weight:700">Couldn't save settings</div>
+      <div style="font-size:var(--text-caption);color:var(--color-text-secondary);margin-top:4px;line-height:1.6">%LOCALAPPDATA% is not writable. Check folder permissions or disk space, then try again.</div>
+    </div>
+  </div>
+
+  <div style="opacity:.45;margin-top:2px">
+    <div class="divider"></div>
+    <div class="label">Tracking</div>
+    <div class="row" style="margin-top:10px">
+      <span class="key">Idle threshold</span>
+      <span class="stepper"><span class="stepper-btn" style="border-right:1px solid var(--color-border)">?</span><span class="stepper-val">3</span><span class="stepper-btn" style="border-left:1px solid var(--color-border)">+</span></span>
+      <span class="muted">minutes</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span class="key">Clipboard</span>
+      <span class="check on"></span>
+      <span style="color:var(--color-text-secondary)">Track clipboard content</span>
+    </div>
+    <div class="divider"></div>
+    <div class="label">Hotkeys</div>
+    <div class="row" style="margin-top:10px">
+      <span class="key">Leader key</span>
+      <span class="kbd">Ctrl + Shift + Space</span>
+      <span class="muted">click to rebind</span>
+    </div>
+    <div class="divider"></div>
+    <div class="label">Data</div>
+    <div class="row" style="margin-top:10px;align-items:flex-start">
+      <span class="key" style="padding-top:2px">Database</span>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:var(--text-caption);color:var(--color-text-secondary);line-height:1.7;word-break:break-all">%LOCALAPPDATA%\ActivityTracker\activity.db</div>
+        <div style="margin-top:6px"><span class="link">Open folder</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--color-border)">
+    <span style="font-size:var(--text-caption);color:var(--color-text-secondary)">Save disabled until the error is resolved.</span>
+    <div style="display:flex;gap:10px">
+      <span class="btn btn-ghost">Dismiss</span>
+      <span class="btn btn-primary">Save</span>
+    </div>
+  </div>
+</div>
+</body></html>

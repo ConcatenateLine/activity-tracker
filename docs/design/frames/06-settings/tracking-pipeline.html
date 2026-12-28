@@ -1,21 +1,130 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet"><style>:root{--color-bg:#1C1C1C;--color-bg-alt:#2B2B2B;--color-hover:#383838;--color-card:#2C2C2C;--color-copy-bg:#363738;--color-accent:#71D4DB;--color-accent-hover:#68C5CC;--color-text:#F7F8F8;--color-text-secondary:#818181;--color-border:#404040;--color-divider:#404040;--color-notch-bg:#242424;--color-notch-bar:#1C1C1C;--color-priority-critical:#DC3545;--color-priority-high:#ED7600;--color-priority-medium:#E4AD05;--color-priority-low:#6C757D;--color-status-todo:#6C757D;--color-status-inprogress:#0DCAF0;--color-status-review:#E4AD05;--color-status-completed:#198754;--color-status-archived:#6C757D;--color-tag-project:#6610F2;--color-tag-context:#20C997;--font-mono:"Ubuntu Mono","JetBrains Mono",Consolas,monospace;--font-sans:Segoe UI,"Inter",sans-serif}</style><style>*{margin:0;box-sizing:border-box}html,body{height:100%}body{background:var(--color-bg);font-family:var(--font-mono);padding:28px;color:var(--color-text)}</style></head><body>
-<div style="font-size:15px;font-weight:700">Tracking pipeline — the data loop behind every surface</div>
-<div style="font-size:10px;color:var(--color-text-secondary);margin:4px 0 22px">src/ActivityTracker/Tracking + Database → UI. Everything the user sees is a projection of activity.db.</div>
-<div style="display:flex;gap:14px;align-items:stretch">
-<div style="flex:1;display:flex;flex-direction:column;gap:10px">
-<div style="background:var(--color-card);border:1px solid var(--color-border);border-radius:12px;padding:12px"><div style="font-size:10px;font-weight:700;color:var(--color-accent)">SOURCES — always running</div><div style="font-size:10px;margin-top:8px;line-height:1.8;color:var(--color-text)">WindowTracker — foreground app + title (DPAPI-encrypted)<br>ClipboardTracker — copy actions<br>IdleDetector — keyboard/mouse idle &gt; threshold<br>Terminal commands — parsed into todos</div></div>
-<div style="background:var(--color-card);border:1px solid var(--color-border);border-radius:12px;padding:12px"><div style="font-size:10px;font-weight:700;color:var(--color-tag-context)">CONFIG</div><div style="font-size:10px;margin-top:8px;line-height:1.8;color:var(--color-text)">SettingsForm — idle threshold (1–120 min)<br>Start-with-Windows (registry Run key)<br>AppSettings.json in %LOCALAPPDATA%\ActivityTracker</div></div>
+<!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet"><style>:root {
+  /* Surfaces */
+  --color-bg: #1C1C1C;            /* window / page background            */
+  --color-bg-alt: #2B2B2B;        /* inset text surfaces, list bg        */
+  --color-hover: #383838;         /* hover / selected row                */
+  --color-card: #2C2C2C;          /* cards, panels                       */
+  --color-copy-bg: #363738;       /* clipboard entry chips               */
+  --color-notch-bg: #242424;      /* screen-attached notch container     */
+  --color-notch-bar: #1C1C1C;     /* top notch bar                       */
+
+  /* Text & lines */
+  --color-text: #F7F8F8;          /* primary text                        */
+  --color-text-secondary: #818181;/* secondary / meta text               */
+  --color-border: #404040;        /* card borders, dividers              */
+  --color-divider: #404040;       /* alias of --color-border (UiStyle.Divider) */
+
+  /* Accent — the ONLY accent */
+  --color-accent: #71D4DB;        /* cyan-teal, buttons/selected tab     */
+  --color-accent-hover: #68C5CC;
+
+  /* Priority (task pill letters) */
+  --color-priority-critical: #DC3545;
+  --color-priority-high: #ED7600;
+  --color-priority-medium: #E4AD05;
+  --color-priority-low: #6C757D;
+
+  /* Status (task badges) */
+  --color-status-todo: #6C757D;
+  --color-status-inprogress: #0DCAF0;
+  --color-status-review: #E4AD05;
+  --color-status-completed: #198754;
+  --color-status-archived: #6C757D;
+
+  /* Tag colors */
+  --color-tag-project: #6610F2;   /* +project chips                      */
+  --color-tag-context: #20C997;   /* @context chips                      */
+
+  /* Shape */
+  --radius-card: 14px;            /* cards, dialogs                      */
+  --radius-notch: 20px;           /* screen-attached notch container     */
+  --radius-pill: 999px;           /* send button, progress bars          */
+
+  /* Spacing */
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+
+  /* Type — Ubuntu Mono everywhere (AppFonts.cs) */
+  --font-mono: "Ubuntu Mono", "JetBrains Mono", Consolas, monospace;
+  --font-sans: Segoe UI, "Inter", sans-serif;
+
+  /* Type scale */
+  --text-title: 13px;             /* screen/section titles, task names   */
+  --text-section: 10px;           /* bold section labels ("NOTES")       */
+  --text-body: 10.5px;            /* primary readable content            */
+  --text-caption: 8.5px;          /* secondary/meta text                 */
+  --text-micro: 7.5px;            /* badges, timestamps, pill letters    */
+}</style><style>*{margin:0;box-sizing:border-box}html,body{height:100%}body{background:var(--color-bg);font-family:var(--font-mono);padding:28px;color:var(--color-text);overflow:hidden}
+.h1{font-size:15px;font-weight:700;color:var(--color-text)}
+.sub{font-size:10px;color:var(--color-text-secondary);margin:4px 0 20px;line-height:1.6}
+.grid{display:flex;gap:14px;align-items:stretch}
+.card{background:var(--color-card);border:1px solid var(--color-border);border-radius:12px;padding:12px}
+.card-accent{border-color:rgba(113,212,219,.55)}
+.label{font-size:10px;font-weight:700;letter-spacing:.6px}
+.body{font-size:10px;margin-top:8px;line-height:1.85;color:var(--color-text)}
+.muted{color:var(--color-text-secondary)}
+.arrow{display:flex;align-items:center;color:var(--color-text-secondary);font-size:18px;padding:0 2px}
+.pill{display:inline-block;padding:1px 6px;border-radius:999px;border:1px solid var(--color-border);font-size:9px;color:var(--color-text-secondary);margin-left:6px;vertical-align:middle}</style></head><body>
+<div class="h1">Tracking pipeline ? the data loop behind every surface</div>
+<div class="sub">src/ActivityTracker/Tracking + Database ? UI. Everything the user sees is a projection of activity.db. <span style="color:var(--color-accent)">Tray pause excluded (dropped).</span></div>
+<div class="grid">
+  <div style="flex:1;display:flex;flex-direction:column;gap:10px;min-width:0">
+    <div class="card">
+      <div class="label" style="color:var(--color-accent)">SOURCES ? always running</div>
+      <div class="body">
+        <span style="color:var(--color-text)">WindowTracker</span> <span class="muted">? foreground app + title (DPAPI-encrypted)</span><br>
+        <span style="color:var(--color-text)">ClipboardTracker</span> <span class="muted">? copy actions</span> <span class="pill">opt-out target UX</span><br>
+        <span style="color:var(--color-text)">IdleDetector</span> <span class="muted">? keyboard/mouse idle &gt; threshold ? Resume notch</span><br>
+        <span style="color:var(--color-text)">Leader hotkey</span> <span class="muted">? Ctrl+Shift+Space ? overlay N/A/T/L/X</span><br>
+        <span style="color:var(--color-text)">Quick note hotkey</span> <span class="muted">? N (after leader)</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label" style="color:var(--color-tag-context)">CONFIG ? settings sections</div>
+      <div class="body">
+        <span style="color:var(--color-text)">Tracking</span> <span class="muted">? idle threshold (1?120 min), track clipboard (opt-out, target UX)</span><br>
+        <span style="color:var(--color-text)">Startup</span> <span class="muted">? start with Windows (registry Run key)</span><br>
+        <span style="color:var(--color-text)">Hotkeys</span> <span class="muted">? leader rebind affordance (target UX; currently hardcoded)</span><br>
+        <span style="color:var(--color-text)">Data</span> <span class="muted">? %LOCALAPPDATA%\ActivityTracker\activity.db + Open folder</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrow">?</div>
+
+  <div class="card card-accent" style="flex:1.15;min-width:0">
+    <div class="label" style="color:var(--color-accent)">STORE ? activity.db (SQLite)</div>
+    <div class="body">
+      <span style="color:var(--color-text)">commands ? notes ? app_activity ? copy_actions ? todos ? todo_notes</span><br>
+      <span class="muted">Migration.cs imports legacy history.jsonl / recent_apps.jsonl once.</span>
+      <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--color-border)">
+        <div class="label" style="color:var(--color-text-secondary);margin-bottom:6px">NOTES / GAPS</div>
+        <div class="muted" style="line-height:1.8">
+          <span style="color:var(--color-status-review)">?</span> <span style="color:var(--color-text)">todo_notes.start</span> field pending (gantt start?due target UX)<br>
+          <span style="color:var(--color-status-review)">?</span> Leader hotkey is hardcoded in ActivityTracker.cs (no setting yet)<br>
+          <span style="color:var(--color-status-review)">?</span> Clipboard capture has no setting (always on today)
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrow">?</div>
+
+  <div class="card" style="flex:1.25;min-width:0">
+    <div class="label" style="color:var(--color-tag-project)">SURFACES ? pages 01?05</div>
+    <div class="body">
+      <span style="color:var(--color-text)">ResumeWindow</span> <span class="muted">? 5 tabs: Activities / Notes / Copies / Log / Projects (gantt)</span><br>
+      <span style="color:var(--color-text)">ResumeNotification</span> <span class="muted">? idle return notch summary</span><br>
+      <span style="color:var(--color-text)">TodoWindow</span> <span class="muted">? list ? detail ? project ? /GANTT view</span><br>
+      <span style="color:var(--color-text)">HotkeyOverlay</span> <span class="muted">? leader routing (N/A/T/L/X)</span><br>
+      <span style="color:var(--color-text)">Tray</span> <span class="muted">? context menu actions (pause excluded)</span>
+      <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--color-border)">
+        <div class="label" style="color:var(--color-text-secondary);margin-bottom:6px">FEEDBACK EDGES</div>
+        <div class="muted" style="line-height:1.8">Note/copy/command written in any surface lands in SQLite and resurfaces everywhere. /EXPORT writes project tasks to CSV/Markdown.</div>
+      </div>
+    </div>
+  </div>
 </div>
-<div style="display:flex;align-items:center;color:var(--color-text-secondary);font-size:18px">→</div>
-<div style="flex:1.2;background:var(--color-card);border:1px solid var(--color-accent);border-radius:12px;padding:12px">
-<div style="font-size:10px;font-weight:700;color:var(--color-accent)">STORE — activity.db (SQLite)</div>
-<div style="font-size:10px;margin-top:8px;line-height:1.8;color:var(--color-text)">commands · notes · app_activity · copy_actions · todos · todo_notes<br>Migration.cs imports legacy history.jsonl / recent_apps.jsonl once</div>
-</div>
-<div style="display:flex;align-items:center;color:var(--color-text-secondary);font-size:18px">→</div>
-<div style="flex:1.2;background:var(--color-card);border:1px solid var(--color-border);border-radius:12px;padding:12px">
-<div style="font-size:10px;font-weight:700;color:var(--color-tag-project)">SURFACES — pages 01–05</div>
-<div style="font-size:10px;margin-top:8px;line-height:1.8;color:var(--color-text)">ResumeWindow tabs (activities / notes / copies)<br>ResumeNotification on idle return<br>TodoWindow list · detail · project<br>HotkeyOverlay + tray menu actions</div>
-</div>
-</div>
-<div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--color-border);font-size:10px;color:var(--color-text-secondary);line-height:1.7">Feedback edges: a note or copy written in any surface lands back in the store and resurfaces everywhere; /EXPORT writes project tasks out to CSV/Markdown.</div>
 </body></html>

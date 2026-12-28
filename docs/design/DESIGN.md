@@ -134,4 +134,41 @@ with colored topic tags on items. Treat them as the design to implement.
 - Keep the compact density: body text ~10.5px, generous use of
   `--color-text-secondary` for metadata.
 - Reuse tokens via `var(--…)` / `tokens.css`; do not hardcode hex values in
+  new markup.| rames/06-settings/settings-dialog.html | Settings dialog | SettingsForm.cs | Dark-themed sections (tracking/startup/hotkeys/data), Ctrl+Shift+Space leader, clipboard opt-out, Open-folder action (target UX) |
+| rames/06-settings/settings-error.html | Settings save error | SettingsForm.cs, AppSettings.cs | Inline amber error banner + dimmed/disabled form; replaces native MessageBox (target UX) |
+| rames/06-settings/tracking-pipeline.html | Tracking pipeline | Tracking/*, Database/* | Sources/config/store/surfaces refreshed: leader hotkey, clipboard opt-out, Log + Projects gantt tabs, start-date gap; tray pause excluded |
+
+Rows marked **(target UX)** document proposed improvements, not current code:
+dark-themed settings controls, inline command errors (replacing the native
+MessageBox), /REMOVE confirmation, success toasts, autocomplete no-match
+suggestions, per-tab/per-surface empty states, overlay key-press feedback,
+the note-saved balloon, tray menu icons + dark theme (no shortcut hints —
+overlay hotkeys live on page 02), pause/resume
+tracking with dimmed menu state, themed error balloons (replacing the native
+`MessageBox` in `AppSettings.Save`), dynamic tray icon states, and the live
+status tooltip; overlay key guard (only N/A/T/L/X route, Esc cancels, modified
+combos ignored), invalid-key feedback, and hotkey-registration failure
+surface; expanded resume notch (wide ~920px low-profile card, three
+side-by-side sections of compact timestamped rows, elapsed idle-time
+caption, View-all action); Resume window widened to
+~880px with search across all tabs, numbered pagination per tab, Activities
+grouped by day with type chips, and a Notes master-detail view (list left,
+detail pane renders the note as small markdown — headings, inline code,
+lists, bold). The sidebar below the tabs hosts per-tab filters: Activities
+and Copies get custom date (from–to inputs + Today/Yesterday/7 days/All
+presets) and time (HH:MM range + Any time/AM/PM presets) controls; Notes
+gets a TOPICS classifier chip row (#deploy/#review/#bug/#idea/#meeting)
+with colored topic tags on items. Treat them as the design to implement.
+
+## Usage rules for agents
+
+- Dark theme only. Never introduce a light theme or a second accent color.
+- Accent `#71D4DB` is reserved for primary actions, selected state, and the
+  app glyph. Do not use it for decorative text.
+- Text on accent backgrounds is `--color-bg` (`#1C1C1C`), never white.
+- Priority/status/tag colors are semantic — only use them for their meaning
+  (priority pills, status badges, `+project`/`@context` tags).
+- Keep the compact density: body text ~10.5px, generous use of
+  `--color-text-secondary` for metadata.
+- Reuse tokens via `var(--…)` / `tokens.css`; do not hardcode hex values in
   new markup.
