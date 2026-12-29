@@ -78,6 +78,22 @@ namespace ActivityTracker.UI
         private CommandInputBox? _commandInput;
         private AutocompleteDropdown? _autocompleteDropdown;
         private Panel? _commandPanel;
+        private Label? _commandPrompt;
+
+        // Last command reply, rendered as an assistant card above the input
+        // (spec: ✓/✕/→ icon + outcome-colored border; replaces MessageBox/toasts).
+        private string? _lastReplyText;
+        private string _lastReplyOutcome = "info";   // ok | info | error
+        private const int ReplyCardHeight = 36;
+        private const int ReplyAutoHideMs = 2000;
+        private Timer? _replyTimer;
+
+        // Error replies render INSIDE the command card (spec): the panel
+        // grows a reply row under a divider instead of a separate card.
+        private Panel? _commandReplyRow;
+        private Label? _commandReplyLabel;
+        private int _commandExtra;    // extra height of the error reply row
+        private int _commandHeight;   // CommandInputHeight + _commandExtra
 
         private string? _searchText;
         private string _sortMode = "smart";   // smart | due | priority | created | key
@@ -869,6 +885,19 @@ namespace ActivityTracker.UI
             int contentX = NotchTopInset + OuterPadding;
             int contentWidth = ExpandedWidth - (NotchTopInset * 2) - (OuterPadding * 2);
 
+            // Command card height depends on whether an error reply is showing.
+            _commandExtra = 0;
+            if (_lastReplyOutcome == "error" && _lastReplyText != null)
+            {
+                var f = AppFonts.Get(9.5f);
+                int lines = Math.Min(3, Math.Max(1, (int)Math.Ceiling(
+                    TextRenderer.MeasureText(_lastReplyText, f,
+                        new Size(contentWidth - 48, 0), TextFormatFlags.WordBreak).Height
+                    / (double)f.Height)));
+                _commandExtra = lines * 14 + 16;
+            }
+            _commandHeight = CommandInputHeight + _commandExtra;
+
             int barWidth = Math.Min(NotchBarWidth, ExpandedWidth - NotchTopInset * 2);
             int barX = (ExpandedWidth - barWidth) / 2;
 
@@ -923,7 +952,8 @@ namespace ActivityTracker.UI
                 this.Controls.Add(detailCard);
                 _expandedControls.Add(detailCard);
                 y += detailCard.Height + CardGap;
-                _expandedHeight = y + OuterPadding + CommandInputHeight;
+                AddReplyCard(contentX, ref y, contentWidth);
+                _expandedHeight = y + OuterPadding + _commandHeight;
                 return;
             }
             _view = ViewMode.List;
@@ -981,7 +1011,79 @@ namespace ActivityTracker.UI
             _expandedControls.Add(taskListCard);
             y += taskListCard.Height + CardGap;
 
-            _expandedHeight = y + OuterPadding + CommandInputHeight;
+            AddReplyCard(contentX, ref y, contentWidth);
+            _expandedHeight = y + OuterPadding + _commandHeight;
+        }
+
+        /// <summary>Assistant reply card between the content card and the
+        /// command input — outcome-colored border + status icon (spec).</summary>
+        private void AddReplyCard(int x, ref int y, int width)
+        {
+            // Errors render inside the command card instead (spec).
+            if (_lastReplyText == null || _lastReplyOutcome == "error") return;
+            var card = BuildReplyCard(x, y, width);
+            this.Controls.Add(card);
+            _expandedControls.Add(card);
+            y += card.Height + CardGap;
+        }
+
+        private Panel BuildReplyCard(int x, int y, int width)
+        {
+            Color border = _lastReplyOutcome switch
+            {
+                "ok" => UiStyle.StatusCompleted,
+                "error" => UiStyle.PriorityCritical,
+                _ => UiStyle.Accent
+            };
+            string icon = _lastReplyOutcome == "ok" ? "✓"
+                : _lastReplyOutcome == "error" ? "✕" : "→";
+            Color iconColor = _lastReplyOutcome == "ok" ? UiStyle.StatusCompleted
+                : _lastReplyOutcome == "error" ? UiStyle.PriorityCritical
+                : UiStyle.StatusInProgress;
+
+            var card = CreateCard(new Rectangle(x, y, width, ReplyCardHeight), border);
+
+            card.Controls.Add(new Label
+            {
+                Text = icon,
+                Font = AppFonts.SectionLabel,
+                ForeColor = iconColor,
+                Location = new Point(12, 0),
+                Size = new Size(20, ReplyCardHeight),
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = UiStyle.CardBackground
+            });
+
+            // "reply persists in log" hint on the right (not on errors).
+            const string hint = "reply persists in log";
+            int hintW = _lastReplyOutcome == "error" ? 0 : 120;
+            card.Controls.Add(new Label
+            {
+                Text = _lastReplyText,
+                Font = AppFonts.Get(9.5f),
+                ForeColor = UiStyle.TextPrimary,
+                Location = new Point(34, 0),
+                Size = new Size(width - 34 - CardPadding - hintW - 8, ReplyCardHeight),
+                TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true,
+                BackColor = UiStyle.CardBackground
+            });
+
+            if (hintW > 0)
+            {
+                card.Controls.Add(new Label
+                {
+                    Text = hint,
+                    Font = AppFonts.Caption,
+                    ForeColor = UiStyle.TextSecondary,
+                    Location = new Point(width - CardPadding - hintW, 0),
+                    Size = new Size(hintW, ReplyCardHeight),
+                    TextAlign = ContentAlignment.MiddleRight,
+                    BackColor = UiStyle.CardBackground
+                });
+            }
+
+            return card;
         }
 
         private Panel CreateTaskItem(TodoEntry todo, Point location, int width)
@@ -1155,21 +1257,25 @@ namespace ActivityTracker.UI
 
         private void BuildCommandInput()
         {
-            int y = _expandedHeight - CommandInputHeight - OuterPadding;
+            int y = _expandedHeight - _commandHeight - OuterPadding;
             int contentX = NotchTopInset + OuterPadding;
             int contentWidth = ExpandedWidth - (NotchTopInset * 2) - (OuterPadding * 2);
 
             var commandPanel = new Panel
             {
                 Location = new Point(contentX, y),
-                Size = new Size(contentWidth, CommandInputHeight),
+                Size = new Size(contentWidth, _commandHeight),
                 BackColor = UiStyle.CardBackground
             };
             _commandPanel = commandPanel;
             UiStyle.ApplyRoundedRegion(commandPanel, CardRadius);
             commandPanel.Paint += (s, e) =>
             {
-                using var pen = new Pen(UiStyle.ContainerBorder, ContainerBorderWidth);
+                // Error replies tint the whole command card critical (spec).
+                var borderColor = _lastReplyOutcome == "error"
+                    ? UiStyle.PriorityCritical
+                    : UiStyle.ContainerBorder;
+                using var pen = new Pen(borderColor, ContainerBorderWidth);
                 using var path = UiStyle.RoundedRectPath(
                     new Rectangle(0, 0, commandPanel.Width - 1, commandPanel.Height - 1), CardRadius);
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1186,6 +1292,7 @@ namespace ActivityTracker.UI
                 TextAlign = ContentAlignment.MiddleLeft,
                 BackColor = UiStyle.CardBackground
             };
+            _commandPrompt = commandPrompt;
             commandPanel.Controls.Add(commandPrompt);
 
             _commandInput = new CommandInputBox
@@ -1208,6 +1315,42 @@ namespace ActivityTracker.UI
                 BackColor = UiStyle.CardBackground,
             };
             commandPanel.Controls.Add(helpLabel);
+
+            // Error reply row — lives inside the command card under a divider
+            // (spec: critical border, ✕ icon, wrapped 9.5px text). Height is
+            // synced in RefreshContent from _commandExtra.
+            _commandReplyRow = new Panel
+            {
+                Location = new Point(0, CommandInputHeight),
+                Size = new Size(commandPanel.Width, 0),
+                BackColor = UiStyle.CardBackground,
+                Visible = false
+            };
+            _commandReplyRow.Paint += (s, e) =>
+            {
+                using var pen = new Pen(UiStyle.Divider);
+                e.Graphics.DrawLine(pen, 12, 0, _commandReplyRow.Width - 12, 0);
+            };
+            _commandReplyRow.Controls.Add(new Label
+            {
+                Text = "✕",
+                Font = AppFonts.SectionLabel,
+                ForeColor = UiStyle.PriorityCritical,
+                Location = new Point(12, 8),
+                Size = new Size(18, 16),
+                BackColor = UiStyle.CardBackground
+            });
+            _commandReplyLabel = new Label
+            {
+                Font = AppFonts.Get(9.5f),
+                ForeColor = UiStyle.TextPrimary,
+                Location = new Point(36, 8),
+                Size = new Size(commandPanel.Width - 48, 0),
+                AutoSize = false,
+                BackColor = UiStyle.CardBackground
+            };
+            _commandReplyRow.Controls.Add(_commandReplyLabel);
+            commandPanel.Controls.Add(_commandReplyRow);
 
             _commandInput.KeyDown += (s, e) =>
             {
@@ -1251,6 +1394,7 @@ namespace ActivityTracker.UI
                     _autocompleteDropdown?.Hide();
                     if (ExecuteCommand(text))      // keep the text if the command failed
                         _commandInput.Clear();
+                    RefreshContent();             // render the reply card
                     FocusInput();
                     return;
                 }
@@ -1348,23 +1492,25 @@ namespace ActivityTracker.UI
 
         private bool ExecuteCommand(string commandText)
         {
+            void Fail(string error)
+            {
+                SetReply(error, "error");
+                LogCommandExchange(commandText, error, "error");
+            }
+
             try
             {
                 var parsed = EnhancedCommandParser.Parse(commandText);
                 if (parsed.HasErrors)
                 {
-                    var error = string.Join("\n", parsed.Errors);
-                    ShowError(error);
-                    LogCommandExchange(commandText, error, "error");
+                    Fail(string.Join("\n", parsed.Errors));
                     return false;
                 }
 
                 var command = CommandRegistry.CreateCommand(parsed.CommandName);
                 if (command == null)
                 {
-                    var error = $"Unknown command: {parsed.CommandName}";
-                    ShowError(error);
-                    LogCommandExchange(commandText, error, "error");
+                    Fail($"Unknown command: {parsed.CommandName}");
                     return false;
                 }
 
@@ -1372,10 +1518,25 @@ namespace ActivityTracker.UI
 
                 if (!command.Validate(parsed))
                 {
-                    var error = string.Join("\n", parsed.Errors);
-                    ShowError(error);
-                    LogCommandExchange(commandText, error, "error");
+                    Fail(string.Join("\n", parsed.Errors));
                     return false;
+                }
+
+                // /REMOVE asks for confirmation first (spec: inline confirm
+                // card, Enter confirms, Esc cancels). The flag lets the real
+                // delete through on the second pass.
+                if (parsed.CommandName.Equals("REMOVE", StringComparison.OrdinalIgnoreCase) &&
+                    !parsed.HasParameter("confirmed"))
+                {
+                    var key = parsed.GetParameter<string>("shortkey");
+                    var todo = _database.GetTodoByShortKey(key);
+                    if (todo != null && !ConfirmRemove(todo))
+                    {
+                        SetReply("Removal cancelled", "info");
+                        LogCommandExchange(commandText, "Removal cancelled", "info");
+                        return true;
+                    }
+                    parsed.Parameters["confirmed"] = true;
                 }
 
                 command.Execute(parsed);
@@ -1383,28 +1544,72 @@ namespace ActivityTracker.UI
                 // Errors added inside Execute (e.g. UpdateCommand) were never shown before
                 if (parsed.HasErrors)
                 {
-                    var error = string.Join("\n", parsed.Errors);
-                    ShowError(error);
-                    LogCommandExchange(commandText, error, "error");
+                    Fail(string.Join("\n", parsed.Errors));
                     return false;
                 }
 
                 if (parsed.HasParameter("action"))
                     HandleCommandAction(parsed.GetParameter<string>("action"), parsed);
 
-                LogCommandExchange(
-                    commandText,
-                    parsed.Reply ?? $"{parsed.CommandName} done",
-                    OutcomeFor(parsed.CommandName));
+                var reply = parsed.Reply ?? $"{parsed.CommandName} done";
+                var outcome = OutcomeFor(parsed.CommandName);
+                SetReply(reply, outcome);
+                LogCommandExchange(commandText, reply, outcome);
                 return true;
             }
             catch (Exception ex)
             {
-                var error = $"Command failed: {ex.Message}";
-                ShowError(error);
-                LogCommandExchange(commandText, error, "error");
+                Fail($"Command failed: {ex.Message}");
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Stores the last command reply for the assistant card above the
+        /// input. Normalizes for single-line display: **bold** markers are
+        /// stripped (the Log tab renders them) and newlines collapse.
+        /// </summary>
+        private void SetReply(string text, string outcome)
+        {
+            _lastReplyText = text
+                .Replace("**", string.Empty)
+                .Replace("\r", string.Empty)
+                .Replace("\n", " · ")
+                .Trim();
+            _lastReplyOutcome = outcome;
+
+            // Error replies tint the command card border + prompt (spec).
+            if (_commandPrompt != null)
+                _commandPrompt.ForeColor = outcome == "error"
+                    ? UiStyle.PriorityCritical
+                    : UiStyle.TextSecondary;
+            _commandPanel?.Invalidate();
+
+            // Auto-dismiss: the reply card fades away after a few seconds;
+            // a newer reply simply restarts the timer.
+            _replyTimer?.Stop();
+            _replyTimer?.Dispose();
+            _replyTimer = new Timer { Interval = ReplyAutoHideMs };
+            _replyTimer.Tick += (s, e) =>
+            {
+                _replyTimer?.Stop();
+                _replyTimer?.Dispose();
+                _replyTimer = null;
+                _lastReplyText = null;
+                _lastReplyOutcome = "info";
+                if (_commandPrompt != null)
+                    _commandPrompt.ForeColor = UiStyle.TextSecondary;
+                _commandPanel?.Invalidate();
+                RefreshContent();
+            };
+            _replyTimer.Start();
+        }
+
+        /// <summary>/REMOVE confirmation card — true means the user confirmed.</summary>
+        private bool ConfirmRemove(TodoEntry todo)
+        {
+            using var dialog = new ConfirmRemoveDialog(todo);
+            return dialog.ShowDialog(this) == DialogResult.OK;
         }
 
         /// <summary>Read-only commands get the "info" reply style in the Log tab.</summary>
@@ -1555,7 +1760,21 @@ namespace ActivityTracker.UI
             BuildContent();   // recalculates _expandedHeight
 
             if (_commandPanel != null)
-                _commandPanel.Top = _expandedHeight - CommandInputHeight - OuterPadding;
+            {
+                _commandPanel.Height = _commandHeight;
+                _commandPanel.Top = _expandedHeight - _commandHeight - OuterPadding;
+            }
+            if (_commandReplyRow != null)
+            {
+                bool showError = _lastReplyOutcome == "error" && _lastReplyText != null;
+                _commandReplyRow.Visible = showError;
+                _commandReplyRow.Height = _commandExtra;
+                if (_commandReplyLabel != null)
+                {
+                    _commandReplyLabel.Text = _lastReplyText ?? string.Empty;
+                    _commandReplyLabel.Height = Math.Max(0, _commandExtra - 16);
+                }
+            }
 
             this.Height = _expandedHeight;
             UiStyle.ApplyNotchContainerRegion(this, NotchTopInset, NotchTopCurveDepth, MaxExpandedRadius);
@@ -1573,12 +1792,6 @@ namespace ActivityTracker.UI
                 Activate();
                 _commandInput?.Focus();
             }));
-        }
-
-        private void ShowError(string error)
-        {
-            // Simple error display - could be enhanced
-            MessageBox.Show(this, error, "Command Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private void ShowHelp()
@@ -1637,7 +1850,7 @@ namespace ActivityTracker.UI
             helpForm.ShowDialog(this);
         }
 
-        private Panel CreateCard(Rectangle bounds)
+        private Panel CreateCard(Rectangle bounds, Color? borderColor = null)
         {
             var card = new Panel
             {
@@ -1650,7 +1863,7 @@ namespace ActivityTracker.UI
             UiStyle.ApplyRoundedRegion(card, CardRadius);
             card.Paint += (s, e) =>
             {
-                using var pen = new Pen(UiStyle.ContainerBorder, ContainerBorderWidth);
+                using var pen = new Pen(borderColor ?? UiStyle.ContainerBorder, ContainerBorderWidth);
                 using var path = UiStyle.RoundedRectPath(
                     new Rectangle(0, 0, card.Width - 1, card.Height - 1), CardRadius);
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1839,6 +2052,10 @@ namespace ActivityTracker.UI
             _phaseTimer?.Stop();
             _phaseTimer?.Dispose();
             _phaseTimer = null;
+
+            _replyTimer?.Stop();
+            _replyTimer?.Dispose();
+            _replyTimer = null;
 
             if (!IsHandleCreated)
             {

@@ -1,3 +1,4 @@
+using System.Linq;
 using ActivityTracker.Database;
 
 namespace ActivityTracker.Commands
@@ -20,9 +21,17 @@ namespace ActivityTracker.Commands
 
             var shortKey = context.GetParameter<string>("shortkey");
 
-            if (Database.GetTodoByShortKey(shortKey) == null)
+            var existing = Database.GetTodoByShortKey(shortKey);
+            if (existing == null)
             {
-                context.AddError($"Task '{shortKey}' not found");
+                // Suggest real keys + a /FIND hint instead of a bare "not found" (spec).
+                var sample = Database.GetTodos()
+                    .Select(t => t.ShortKey)
+                    .Take(3)
+                    .ToList();
+                context.AddError(sample.Count > 0
+                    ? $"Task '{shortKey}' not found — keys look like {string.Join(", ", sample)}. Try /FIND {shortKey} to locate it."
+                    : $"Task '{shortKey}' not found — no tasks exist yet. Try /ADD to create one.");
                 return;
             }
            
