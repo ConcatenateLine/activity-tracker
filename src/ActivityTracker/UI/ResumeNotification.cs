@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
@@ -291,11 +292,13 @@ namespace ActivityTracker.UI
 
         // Content corridor: child HWNDs aren't clipped by the form Region, so
         // everything must be positioned inside the area left by the concave
-        // top corners manually.
+        // top corners manually. The bar, card and footer all share these
+        // bounds so their left/right edges line up.
         private const int ContentX = NotchTopInset + OuterPadding;
         private const int ContentWidth = ExpandedWidth - NotchTopInset * 2 - OuterPadding * 2;
-        private const int BarWidth = ExpandedWidth - NotchTopInset * 2;
-        private const int BarX = NotchTopInset;
+        private const int BarX = ContentX;
+        private const int BarWidth = ContentWidth;
+        private const int BarBottomRadius = 16;
 
         private int ColumnWidth =>
             (ContentWidth - CardPadding * 2 - ColumnGap * 2) / 3;
@@ -319,21 +322,18 @@ namespace ActivityTracker.UI
                 Size = new Size(BarWidth, NotchBarHeight),
                 BackColor = UiStyle.NotchBar
             };
-            UiStyle.ApplyTopAnchoredRegion(notchBar, BottomRadius);
+            UiStyle.ApplyTopAnchoredRegion(notchBar, BarBottomRadius);
             this.Controls.Add(notchBar);
             _expandedControls.Add(notchBar);
 
-            var badge = new Label
+            var badge = new AccentBadge
             {
                 Text = "AT",
                 Font = AppFonts.MicroBold,
                 ForeColor = UiStyle.Background,
-                BackColor = UiStyle.Accent,
                 Location = new Point(16, 12),
-                Size = new Size(18, 18),
-                TextAlign = ContentAlignment.MiddleCenter
+                Size = new Size(18, 18)
             };
-            UiStyle.ApplyRoundedRegion(badge, 4);
             notchBar.Controls.Add(badge);
 
             var title = new Label
@@ -760,6 +760,34 @@ namespace ActivityTracker.UI
             }
 
             SlideOut();
+        }
+
+        /// <summary>
+        /// Owner-drawn accent badge: a Region clip can't anti-alias, so the
+        /// rounded fill is painted directly with smoothing instead. Text uses
+        /// NoPadding so the glyph centers optically in the 18px box, matching
+        /// the tray menu header badge.
+        /// </summary>
+        private sealed class AccentBadge : Label
+        {
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(UiStyle.NotchBar);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+
+                var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+                using var path = UiStyle.RoundedRectPath(bounds, 4);
+                using var brush = new SolidBrush(UiStyle.Accent);
+                e.Graphics.FillPath(brush, path);
+
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    Text,
+                    Font,
+                    ClientRectangle,
+                    ForeColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
         }
     }
 }
