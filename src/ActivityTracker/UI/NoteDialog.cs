@@ -18,11 +18,16 @@ namespace ActivityTracker.UI
     public class NoteDialog : Form
     {
         #nullable enable
-        private const int MaxNoteLength = 150;
-        private const string PlaceholderText = "Type your thoughts...";
+        private const string PlaceholderText =
+            "Type your thoughts… markdown works — **bold**, `code`, lists, #topics auto-classified.";
+        private const string FooterHintText = "supports markdown · auto topic";
+        private const string KeyHintsText =
+            "Enter ↵ send\r\n" +
+            "Shift+Enter ⏎ newline\r\n" +
+            "Esc cancel";
 
-        private const int DialogWidth = 460;
-        private const int DialogHeight = 232;
+        private const int DialogWidth = 560;
+        private const int DialogHeight = 360;
         private const int HeaderHeight = 42;
         private const int CardRadius = 14;
         private const int OuterPadding = 10;
@@ -35,12 +40,14 @@ namespace ActivityTracker.UI
 
         private readonly SQLiteDatabase _database;
         private TextBox? _textBox;
-        private Label? _sendButton;
         private bool _placeholderActive = true;
 
         public string NoteText { get; private set; } = string.Empty;
 
         private Label? _counterCircle;
+        private Label? _footerHint;
+        private Label? _keyHints;
+        private SendPillButton? _sendButton;
 
         // == Singleton pattern for NoteDialog ==
         private static NoteDialog? _currentInstance;
@@ -103,6 +110,13 @@ namespace ActivityTracker.UI
         {
             if (InvokeRequired) { BeginInvoke(OnThemeChanged); return; }
             UiStyle.RetintTree(this);
+            // RetintTree defaults every Label to TextPrimary — restore the
+            // secondary-text roles this dialog uses.
+            if (_footerHint != null) _footerHint.ForeColor = UiStyle.TextSecondary;
+            if (_keyHints != null) _keyHints.ForeColor = UiStyle.TextSecondary;
+            if (_counterCircle != null) _counterCircle.ForeColor = UiStyle.TextSecondary;
+            _sendButton?.Invalidate();
+            UpdateSendButtonState();
             // plus any window-specific re-tinting: selected tab button colors,
             // the Paint-based border colors on cards/textboxes, etc.
         }
@@ -199,7 +213,6 @@ namespace ActivityTracker.UI
                 BorderStyle = BorderStyle.None,
                 Multiline = true,
                 AcceptsReturn = false, // Enter submits; use Shift+Enter for a literal newline
-                MaxLength = MaxNoteLength,
                 Text = PlaceholderText
             };
 
@@ -266,21 +279,44 @@ namespace ActivityTracker.UI
 
             iconX = AddIconButton(card, "✕", iconX, rowY, toolTip, "Cancel", CloseDialog);
 
-            _sendButton = new Label
+            // Centered footer hint ("supports markdown · auto topic") plus a
+            // right-aligned key-hint block that only appears once there's
+            // content to send — matching the page-03 spec footer.
+            int iconsEndX = iconX;
+
+            _footerHint = new Label
             {
-                Text = "➤",
-                Font = AppFonts.Body,
+                Text = FooterHintText,
+                Font = AppFonts.Get(8f),
+                ForeColor = UiStyle.TextSecondary,
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = UiStyle.CardBackground,
+                Location = new Point(iconsEndX, rowY),
+                Size = new Size(0, IconButtonSize)
+            };
+            card.Controls.Add(_footerHint);
+            _footerHint.BringToFront();
+
+            _keyHints = new Label
+            {
+                Text = KeyHintsText,
+                Font = AppFonts.Get(8f),
+                ForeColor = UiStyle.TextSecondary,
+                TextAlign = ContentAlignment.MiddleRight,
+                BackColor = UiStyle.CardBackground,
+                AutoSize = false,
+                Visible = false
+            };
+            card.Controls.Add(_keyHints);
+            _keyHints.BringToFront();
+
+            _sendButton = new SendPillButton
+            {
                 Location = new Point(
                     card.Width - ContentPadding - SendButtonWidth,
                     rowY - (SendButtonHeight - IconButtonSize) / 2),
-                Size = new Size(SendButtonWidth, SendButtonHeight),
-                TextAlign = ContentAlignment.MiddleCenter,
-                Cursor = Cursors.Hand,
-                BackColor = UiStyle.HoverBackground,
-                ForeColor = UiStyle.TextSecondary
+                Size = new Size(SendButtonWidth, SendButtonHeight)
             };
-
-            UiStyle.ApplyRoundedRegion(_sendButton, SendButtonHeight / 2);
             _sendButton.Click += (s, e) => TrySend();
 
             card.Controls.Add(_sendButton);
@@ -360,9 +396,64 @@ namespace ActivityTracker.UI
 
             bool hasContent = !_placeholderActive && !string.IsNullOrWhiteSpace(_textBox.Text);
 
-            _sendButton.BackColor = hasContent ? UiStyle.Accent : UiStyle.HoverBackground;
-            _sendButton.ForeColor = hasContent ? Color.White : UiStyle.TextSecondary;
-            _sendButton.Cursor = hasContent ? Cursors.Hand : Cursors.Default;
+            if (_sendButton != null)
+                _sendButton.Active = hasContent;
+
+            LayoutFooterHints(hasContent);
+        }
+
+        /// <summary>
+        /// Positions the centered footer hint and the right-aligned key-hint
+        /// block. The key hints only appear once the note has content; the
+        /// centered hint shrinks to make room so it never collides.
+        /// </summary>
+        private void LayoutFooterHints(bool hasContent)
+        {
+            if (_footerHint == null || _keyHints == null) return;
+
+            const int iconsEndX = ContentPadding + IconButtonSize + IconButtonGap
+                + IconButtonSize + IconButtonGap;
+            const int keyHintsGap = 8;
+
+            int cardHeight = DialogHeight - (OuterPadding + HeaderHeight + 8) - OuterPadding;
+            int textAreaHeight = cardHeight - IconButtonSize - ContentPadding * 3;
+            int rowY = ContentPadding + textAreaHeight + ContentPadding;
+            int sendLeftX = DialogWidth - OuterPadding * 2 - ContentPadding - SendButtonWidth;
+
+            _keyHints.Visible = hasContent;
+
+            // Size the key-hint block from the measured text — the widest
+            // line ("Shift+Enter ⏎ newline") must not wrap, and three lines
+            // need ~40px, more than the 34px footer row, so center it on the
+            // row and let it spill slightly into the padding.
+            int keyHintsWidth = 0;
+            int keyHintsHeight = 0;
+            int keyHintsY = rowY;
+            if (hasContent && _keyHints.Font != null)
+            {
+                int textWidth = 0;
+                foreach (var line in KeyHintsText.Split('\n'))
+                {
+                    var lineSize = TextRenderer.MeasureText(
+                        line.TrimEnd('\r'), _keyHints.Font);
+                    textWidth = Math.Max(textWidth, lineSize.Width);
+                    keyHintsHeight += lineSize.Height;
+                }
+
+                keyHintsWidth = textWidth + 8;
+                keyHintsHeight = Math.Max(IconButtonSize, keyHintsHeight);
+                keyHintsY = rowY + (IconButtonSize - keyHintsHeight) / 2;
+
+                _keyHints.SetBounds(
+                    sendLeftX - keyHintsGap - keyHintsWidth,
+                    keyHintsY,
+                    keyHintsWidth,
+                    keyHintsHeight);
+            }
+
+            int hintRight = sendLeftX - (hasContent ? keyHintsWidth + keyHintsGap : 0);
+            _footerHint.SetBounds(
+                iconsEndX, rowY, Math.Max(0, hintRight - iconsEndX), IconButtonSize);
         }
 
         private void TrySend()
@@ -390,12 +481,6 @@ namespace ActivityTracker.UI
             if (DialogResult == DialogResult.OK && _textBox != null && !_placeholderActive)
             {
                 var text = _textBox.Text.Trim();
-
-                // Defensive limit even though TextBox.MaxLength already
-                // prevents normal typed/pasted input from exceeding it.
-                if (text.Length > MaxNoteLength)
-                    text = text.Substring(0, MaxNoteLength);
-
                 NoteText = text;
 
                 if (!string.IsNullOrEmpty(NoteText))
@@ -412,8 +497,7 @@ namespace ActivityTracker.UI
     
         /// <summary>
         /// Creates the leftmost circle as a live character counter instead of
-        /// an action icon. Font shrinks automatically as digit count grows
-        /// (e.g. "0" vs "300") so it stays centered and legible at any length.
+        /// an action icon. There's no input limit — the count is informational.
         /// </summary>
         private Label AddCounterCircle(Panel card, int x, int rowCenterY)
         {
@@ -437,10 +521,9 @@ namespace ActivityTracker.UI
         }
 
         /// <summary>
-        /// Updates the counter circle's text and color based on current input
-        /// length. Shrinks the font once the count reaches 3 digits so it still
-        /// fits inside the fixed-size circle, and shifts to the accent color
-        /// when the limit is reached.
+        /// Updates the counter circle's text and font based on current input
+        /// length. There's no character limit — the count is informational
+        /// only — but the font switches to bold at 3 digits per the spec.
         /// </summary>
         private void UpdateCounterCircle()
         {
@@ -449,10 +532,87 @@ namespace ActivityTracker.UI
             int len = _placeholderActive ? 0 : _textBox.Text.Length;
 
             _counterCircle.Text = len.ToString();
-            _counterCircle.Font = AppFonts.Body;
-            _counterCircle.ForeColor = len >= MaxNoteLength
-                ? UiStyle.Accent
-                : UiStyle.TextSecondary;
+            _counterCircle.Font = len >= 1000
+                ? AppFonts.Get(8.5f, FontStyle.Bold)
+                : len >= 100
+                    ? AppFonts.Get(10.5f, FontStyle.Bold)
+                    : AppFonts.Body;
+            _counterCircle.ForeColor = UiStyle.TextSecondary;
         }
+    }
+
+    /// <summary>
+    /// Owner-drawn pill send button. A Region clip can't anti-alias, so the
+    /// rounded fill is painted directly with smoothing — same approach as
+    /// TrayToast's badge. Reads UiStyle colors at paint time, so it follows
+    /// theme changes without any retint plumbing. Disabled state matches the
+    /// spec's empty frame: hover-background fill, secondary glyph.
+    /// </summary>
+    internal sealed class SendPillButton : Label
+    {
+        private bool _active;
+        private bool _hover;
+        private bool _pressed;
+
+        public bool Active
+        {
+            get => _active;
+            set
+            {
+                if (_active == value) return;
+                _active = value;
+                Cursor = value ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+            }
+        }
+
+        public SendPillButton()
+        {
+            AutoSize = false;
+            Font = AppFonts.Get(13f);
+            Text = "➤";
+            BackColor = UiStyle.CardBackground;
+
+            MouseEnter += (s, e) => { _hover = true; Invalidate(); };
+            MouseLeave += (s, e) => { _hover = false; _pressed = false; Invalidate(); };
+            MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) { _pressed = true; Invalidate(); } };
+            MouseUp += (s, e) => { _pressed = false; Invalidate(); };
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(UiStyle.CardBackground);
+
+            Color fill = !_active
+                ? UiStyle.HoverBackground
+                : _pressed
+                    ? Shade(UiStyle.HoverText, 0.85f)
+                    : _hover
+                        ? UiStyle.HoverText
+                        : UiStyle.Accent;
+
+            var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (var path = UiStyle.RoundedRectPath(bounds, Height / 2))
+            using (var brush = new SolidBrush(fill))
+            {
+                g.FillPath(brush, path);
+            }
+
+            TextRenderer.DrawText(
+                g,
+                Text,
+                Font,
+                ClientRectangle,
+                _active ? UiStyle.Background : UiStyle.TextSecondary,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+
+        private static Color Shade(Color color, float factor) => Color.FromArgb(
+            color.A,
+            Math.Min(255, (int)(color.R * factor)),
+            Math.Min(255, (int)(color.G * factor)),
+            Math.Min(255, (int)(color.B * factor)));
     }
 }

@@ -335,16 +335,17 @@ namespace ActivityTracker.UI
 
             contentCard.Controls.Add(_box);
 
-            // Subtle inner border around the text surface.
+            // Subtle inner border around the text surface — rounded to match
+            // the spec's 8px inner cards.
+            const int SurfaceRadius = 8;
+            UiStyle.ApplyRoundedRegion(_box, SurfaceRadius);
             _box.Paint += (s, e) =>
             {
                 using var pen = new Pen(UiStyle.Border, 1f);
-                e.Graphics.DrawRectangle(
-                    pen,
-                    0,
-                    0,
-                    _box.Width - 1,
-                    _box.Height - 1);
+                using var path = UiStyle.RoundedRectPath(
+                    new Rectangle(0, 0, _box.Width - 1, _box.Height - 1), SurfaceRadius);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                e.Graphics.DrawPath(pen, path);
             };
 
             Controls.Add(contentCard);
@@ -396,11 +397,15 @@ namespace ActivityTracker.UI
 
             contentCard.Controls.Add(_copiesListBox);
 
-            // Subtle inner border, matching the TextBox surface.
+            // Subtle inner border, matching the rounded TextBox surface.
+            UiStyle.ApplyRoundedRegion(_copiesListBox, SurfaceRadius);
             _copiesListBox.Paint += (s, e) =>
             {
                 using var pen = new Pen(UiStyle.Border, 1f);
-                e.Graphics.DrawRectangle(pen, 0, 0, _copiesListBox.Width - 1, _copiesListBox.Height - 1);
+                using var path = UiStyle.RoundedRectPath(
+                    new Rectangle(0, 0, _copiesListBox.Width - 1, _copiesListBox.Height - 1), SurfaceRadius);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                e.Graphics.DrawPath(pen, path);
             };
 
             // Small "Copy" action, shown only on the Copies tab, aligned to the
@@ -518,10 +523,14 @@ namespace ActivityTracker.UI
 
             contentCard.Controls.Add(_notesListBox);
 
+            UiStyle.ApplyRoundedRegion(_notesListBox, SurfaceRadius);
             _notesListBox.Paint += (s, e) =>
             {
                 using var pen = new Pen(UiStyle.Border, 1f);
-                e.Graphics.DrawRectangle(pen, 0, 0, _notesListBox.Width - 1, _notesListBox.Height - 1);
+                using var path = UiStyle.RoundedRectPath(
+                    new Rectangle(0, 0, _notesListBox.Width - 1, _notesListBox.Height - 1), SurfaceRadius);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                e.Graphics.DrawPath(pen, path);
             };
 
             Resize += (s, e) => ApplyWindowRegion();
