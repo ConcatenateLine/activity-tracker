@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using ActivityTracker.Win32;
 using Microsoft.Win32;
@@ -160,7 +161,36 @@ namespace ActivityTracker.UI
             oldRegion?.Dispose();
         }
 
+        private sealed class RegionState
+        {
+            public int Radius;
+            public bool Hooked;
+        }
+
+        private static readonly ConditionalWeakTable<Control, RegionState> RegionStates = new();
+
+        /// <summary>
+        /// Rounds a control's corners and keeps the region in sync on resize —
+        /// controls are often regioned before layout assigns them a real size,
+        /// which would otherwise leave a degenerate clip and hide the surface.
+        /// </summary>
         public static void ApplyRoundedRegion(Control control, int radius)
+        {
+            var state = RegionStates.GetValue(control, static _ => new RegionState());
+            state.Radius = radius;
+            ApplyRoundedRegionCore(control, radius);
+            if (!state.Hooked)
+            {
+                state.Hooked = true;
+                control.Resize += (s, e) =>
+                {
+                    if (!control.IsDisposed)
+                        ApplyRoundedRegionCore(control, state.Radius);
+                };
+            }
+        }
+
+        private static void ApplyRoundedRegionCore(Control control, int radius)
         {
             var oldRegion = control.Region;
             var bounds = new Rectangle(0, 0, control.Width, control.Height);
@@ -484,17 +514,26 @@ namespace ActivityTracker.UI
                 switch (child)
                 {
                     case TextBox tb:
-                        tb.BackColor = BackgroundAlt;
-                        tb.ForeColor = TextPrimary;
+                        // Inputs inside RoundedInput own their colors.
+                        if (tb.Parent is not Resume.RoundedInput)
+                        {
+                            tb.BackColor = BackgroundAlt;
+                            tb.ForeColor = TextPrimary;
+                        }
                         break;
                     case ListBox lb:
                         lb.BackColor = BackgroundAlt;
                         lb.ForeColor = TextPrimary;
                         break;
                     case Label lbl:
-                        // Labels vary (primary vs secondary text) - leave color
-                        // choice to the caller if it matters, or default here:
-                        if (lbl.ForeColor != Accent) // don't clobber accent-colored labels
+                        // Labels vary (primary vs secondary text) - the
+                        // subclasses below mark the intended role so the
+                        // generic retint doesn't flatten them all to primary.
+                        if (lbl is SecondaryLabel)
+                            lbl.ForeColor = TextSecondary;
+                        else if (lbl is AccentLabel)
+                            lbl.ForeColor = Accent;
+                        else if (lbl.ForeColor != Accent) // don't clobber accent-colored labels
                             lbl.ForeColor = TextPrimary;
                         break;
                     case Panel p:
@@ -510,6 +549,12 @@ namespace ActivityTracker.UI
             root.Invalidate();
         }
     }
+
+    /// <summary>Label that always renders in <see cref="UiStyle.TextSecondary"/>.</summary>
+    internal class SecondaryLabel : Label { }
+
+    /// <summary>Label that always renders in <see cref="UiStyle.Accent"/>.</summary>
+    internal class AccentLabel : Label { }
 
     internal static class WindowsTheme
     {

@@ -46,5 +46,39 @@ namespace ActivityTracker.UI
             Cache[fileName] = image;
             return image;
         }
+
+        private static readonly Dictionary<string, Image> TintedCache = new();
+
+        /// <summary>
+        /// Returns a cached, solid-color version of an embedded icon: every
+        /// non-transparent pixel is repainted with <paramref name="color"/>,
+        /// preserving alpha. Used for state-tinted glyphs (e.g. tab chips).
+        /// </summary>
+        public static Image GetTinted(string fileName, int width, int height, Color color)
+        {
+            var key = $"{fileName}|{width}x{height}|{color.ToArgb()}";
+            if (TintedCache.TryGetValue(key, out var cached))
+                return cached;
+
+            var src = Get(fileName);
+            var bmp = new Bitmap(width, height);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.Transparent);
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.DrawImage(src, 0, 0, width, height);
+            }
+
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                var p = bmp.GetPixel(x, y);
+                if (p.A > 0)
+                    bmp.SetPixel(x, y, Color.FromArgb(p.A, color));
+            }
+
+            TintedCache[key] = bmp;
+            return bmp;
+        }
     }
 }
