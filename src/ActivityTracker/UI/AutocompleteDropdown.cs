@@ -18,11 +18,14 @@ namespace ActivityTracker.UI
         private const int ItemHeight = 28;
         private const int MaxVisibleItems = 6;
         private const int DropdownWidth = 320;
+        private const int HeaderHeight = 31;   // "No matching argument — try:" row (spec)
 
         // We host a single ToolStripControlHost wrapping a custom-drawn ListBox
         // inside a ToolStripDropDown so that the popup is truly non-activating.
         private readonly ToolStripDropDown _popup;
         private readonly ListBox _listBox;
+        private readonly Panel _headerPanel;
+        private readonly ToolStripControlHost _headerHost;
         private int _selectedIndex = -1;
         private bool _disposed = false;
 
@@ -57,16 +60,49 @@ namespace ActivityTracker.UI
                 Width = DropdownWidth
             };
 
+            // --- optional header row ("No matching argument — try:") -----------
+            _headerPanel = new Panel
+            {
+                Width = DropdownWidth,
+                Height = HeaderHeight,
+                BackColor = UiStyle.CardBackground,
+                Visible = false
+            };
+            _headerPanel.Controls.Add(new Label
+            {
+                Text = "No matching argument — try:",
+                Font = AppFonts.Get(9.5f),
+                ForeColor = UiStyle.TextSecondary,
+                Location = new Point(12, 9),
+                Size = new Size(DropdownWidth - 24, 14),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = UiStyle.CardBackground
+            });
+            _headerPanel.Paint += (s, e) =>
+            {
+                using var pen = new Pen(UiStyle.Divider, 1);
+                e.Graphics.DrawLine(pen, 0, _headerPanel.Height - 1, _headerPanel.Width, _headerPanel.Height - 1);
+            };
+            _headerHost = new ToolStripControlHost(_headerPanel)
+            {
+                Padding = Padding.Empty,
+                Margin = Padding.Empty,
+                AutoSize = false,
+                Width = DropdownWidth,
+                Height = HeaderHeight
+            };
+
             // --- the actual non-activating popup ----------------------------------
             _popup = new ToolStripDropDown
             {
                 Padding = Padding.Empty,
                 AutoSize = false,
-                DropShadowEnabled = false,
+                DropShadowEnabled = true,
                 AutoClose = false,   // we manage visibility ourselves
                 BackColor = UiStyle.CardBackground
             };
-            _popup.Items.Add(host);
+            _popup.Items.Add(_headerHost);   // index 0 — collapsed when unused
+            _popup.Items.Add(host);          // index 1
 
             UiStyle.ThemeChanged += OnThemeChanged;
         }
@@ -76,7 +112,11 @@ namespace ActivityTracker.UI
             _listBox.ForeColor = UiStyle.TextPrimary;
             _listBox.BackColor = UiStyle.CardBackground;
             _popup.BackColor = UiStyle.CardBackground;
+            _headerPanel.BackColor = UiStyle.CardBackground;
+            foreach (Control c in _headerPanel.Controls)
+                c.BackColor = UiStyle.CardBackground;
             _listBox.Invalidate();
+            _headerPanel.Invalidate();
         }
 
         private Control? _ownerControl;
@@ -103,7 +143,8 @@ namespace ActivityTracker.UI
                 form.VisibleChanged += Gone;
             }
         }
-        public void ShowSuggestions(List<AutocompleteSuggestion> suggestions, Point screenPosition)
+        public void ShowSuggestions(List<AutocompleteSuggestion> suggestions, Point screenPosition,
+            bool showNoMatchHeader = false)
         {
             if (_ownerControl == null || _ownerControl.IsDisposed ||
                 !_ownerControl.IsHandleCreated || !_ownerControl.Visible)
@@ -122,15 +163,19 @@ namespace ActivityTracker.UI
 
             int visibleItems = Math.Min(suggestions.Count, MaxVisibleItems);
             int listHeight = visibleItems * ItemHeight;
+            int headerH = showNoMatchHeader ? HeaderHeight : 0;
+
+            _headerPanel.Visible = showNoMatchHeader;
+            _headerHost.Visible = showNoMatchHeader;
 
             _listBox.Width = DropdownWidth;
             _listBox.Height = listHeight;
 
             // Update host and popup sizes
-            var host = (ToolStripControlHost)_popup.Items[0];
+            var host = (ToolStripControlHost)_popup.Items[1];
             host.Size = new Size(DropdownWidth, listHeight);
             _popup.Width = DropdownWidth;
-            _popup.Height = listHeight;
+            _popup.Height = headerH + listHeight;
 
             // Show at screen position without activating the owner form
             if (_ownerControl is { IsDisposed: false })

@@ -1521,6 +1521,21 @@ namespace ActivityTracker.UI
                 var cursor = Math.Min(_commandInput.SelectionStart, text.Length);
                 var suggestions = CommandAutocomplete.GetSuggestions(text, cursor);
 
+                if (suggestions.Count == 0)
+                {
+                    // Spec: a value context with no match shows ALL valid
+                    // values under a "No matching argument — try:" header.
+                    var fallback = CommandAutocomplete.GetFallbackSuggestions(text, cursor);
+                    if (fallback != null && fallback.Count > 0)
+                    {
+                        _autocompleteDropdown.ShowSuggestions(fallback, GetDropdownPosition(),
+                            showNoMatchHeader: true);
+                        return;
+                    }
+                    _autocompleteDropdown.Hide();
+                    return;
+                }
+
                 // Current word = text after the last space, before the cursor
                 var before = text.Substring(0, cursor);
                 var currentWord = before.Substring(before.LastIndexOf(' ') + 1);
@@ -1530,12 +1545,11 @@ namespace ActivityTracker.UI
                     suggestions[0].Text.Equals(currentWord, StringComparison.OrdinalIgnoreCase))
                 {
                     suggestions.Clear();
+                    _autocompleteDropdown.Hide();
+                    return;
                 }
 
-                if (suggestions.Count > 0)
-                    _autocompleteDropdown.ShowSuggestions(suggestions, GetDropdownPosition());
-                else
-                    _autocompleteDropdown.Hide();
+                _autocompleteDropdown.ShowSuggestions(suggestions, GetDropdownPosition());
             }
             catch
             {

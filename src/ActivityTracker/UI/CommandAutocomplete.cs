@@ -58,6 +58,35 @@ namespace ActivityTracker.UI
             return suggestions;
         }
 
+        /// <summary>
+        /// Spec "autocomplete no match": when the cursor sits in a value
+        /// context with a non-empty partial that matched nothing, returns ALL
+        /// valid values for that parameter so the popup can list them under a
+        /// "No matching argument — try:" header instead of closing silently.
+        /// Returns null when not applicable (non-value context or empty partial).
+        /// </summary>
+        public static List<AutocompleteSuggestion>? GetFallbackSuggestions(string input, int cursorPosition)
+        {
+            CommandRegistry.Initialize();
+            var context = ParseContext(input, cursorPosition);
+
+            if (context.ContextType != AutocompleteContextType.Value)
+                return null;
+            if (context.Partial.Length == 0)
+                return null;
+
+            var all = GetValueSuggestions(context.CommandName, context.ParameterName,
+                string.Empty, context.PrecedingWord);
+            if (all.Count == 0)
+                return null;
+
+            if (!string.IsNullOrEmpty(context.Prefix))
+                foreach (var s in all)
+                    s.Text = context.Prefix + s.Text;
+
+            return all;
+        }
+
         private class AutocompleteContext
         {
             public AutocompleteContextType ContextType { get; set; }
