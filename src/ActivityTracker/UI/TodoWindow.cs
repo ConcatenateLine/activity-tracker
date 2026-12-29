@@ -104,7 +104,7 @@ namespace ActivityTracker.UI
 
         private readonly ToolTip _toolTip = new() { InitialDelay = 400, AutoPopDelay = 8000 };
 
-        private enum ViewMode { List, Task, Project }
+        private enum ViewMode { List, Task, Project, Gantt }
  
         private ViewMode _view = ViewMode.List;
         private string? _viewTaskKey;
@@ -133,6 +133,13 @@ namespace ActivityTracker.UI
             _viewProject = project;
             RefreshContent();
         }
+
+        private void ShowGantt(string project)
+        {
+            _view = ViewMode.Gantt;
+            _viewProject = project;
+            RefreshContent();
+        }
  
         private void GoBackToList()
         {
@@ -147,7 +154,7 @@ namespace ActivityTracker.UI
                 (string.IsNullOrEmpty(_viewTaskKey) || _database.GetTodoByShortKey(_viewTaskKey) == null))
                 _view = ViewMode.List;
  
-            if (_view == ViewMode.Project &&
+            if ((_view == ViewMode.Project || _view == ViewMode.Gantt) &&
                 (string.IsNullOrEmpty(_viewProject) || _database.GetTodos(null, null, _viewProject, null).Count == 0))
                 _view = ViewMode.List;
         }
@@ -156,6 +163,7 @@ namespace ActivityTracker.UI
         {
             ViewMode.Task => $"Task {_viewTaskKey}",
             ViewMode.Project => $"Project {_viewProject}",
+            ViewMode.Gantt => $"Gantt {_viewProject}",
             _ => "Tasks"
         };
 
@@ -552,6 +560,258 @@ namespace ActivityTracker.UI
             return card;
         }
  
+        // ── Gantt view (/GANTT <project>) ────────────────────────────────────────
+
+        private Panel? BuildGanttCard(int x, int y, int width)
+        {
+            if (string.IsNullOrEmpty(_viewProject)) return null;
+            var tasks = _database.GetTodos(null, null, _viewProject, null);
+            if (tasks.Count == 0) return null;
+
+            var now = DateTime.Now;
+            var today = now.Date;
+            string projectName = tasks[0].Project ?? _viewProject;
+            var metrics = TodoMetrics.ForProject(projectName, tasks, now);
+
+            int inner = width - CardPadding * 2;
+            int keyW = Math.Min(230, inner * 35 / 100);
+            int barX = CardPadding + keyW + 10;
+            int barW = inner - keyW - 10;
+
+            // Date range always includes today; one day of padding past the end.
+            var rangeStart = tasks.Min(t => (t.StartDate ?? t.CreatedDate).Date);
+            var dues = tasks.Where(t => t.DueDate.HasValue).Select(t => t.DueDate!.Value.Date).ToList();
+            var rangeEnd = dues.Count > 0 ? dues.Max() : rangeStart;
+            if (today < rangeStart) rangeStart = today;
+            if (today > rangeEnd) rangeEnd = today;
+            rangeEnd = rangeEnd.AddDays(1);
+            int spanDays = Math.Max(7, (int)(rangeEnd - rangeStart).TotalDays);
+            rangeEnd = rangeStart.AddDays(spanDays);
+            double rangeDays = spanDays;
+
+            var ordered = tasks
+                .OrderBy(t => (t.StartDate ?? t.CreatedDate).Date)
+                .ThenBy(t => t.DueDate?.Date ?? DateTime.MaxValue)
+                .ToList();
+
+            const int RowPitch = 27, RowH = 22;
+            int rowsTop = 100;
+
+            // Cap rows so the card fits the work area; overflow shows "+N more"
+            // like the task list instead of clipping the legend off-screen.
+            int availH = _workArea.Height - NotchBarHeight - CardGap * 3 - OuterPadding * 2
+                         - _commandHeight - 24;
+            availH = Math.Max(300, availH);
+            int maxRows = Math.Max(3, (availH - rowsTop - 42) / RowPitch);
+            bool truncated = ordered.Count > maxRows;
+            var shown = truncated ? ordered.Take(maxRows).ToList() : ordered;
+
+            int rowsBottom = rowsTop + shown.Count * RowPitch - 5;
+            int legendY = rowsBottom + 10;
+            int cardHeight = legendY + 20 + CardPadding;
+
+            double XOf(DateTime d) => barX + (d.Date - rangeStart).TotalDays / rangeDays * barW;
+
+            var card = CreateCard(new Rectangle(x, y, width, cardHeight));
+
+            // Back link + command hint on one line (spec)
+            string backText = "←  Back to list  (Esc)";
+            int backW = TextRenderer.MeasureText(backText, FontBold).Width;
+            var back = MakeLabel(backText, FontBold, UiStyle.TextSecondary,
+                new Rectangle(CardPadding, 8, backW + 8, 20), ContentAlignment.MiddleLeft, null, false);
+            back.Cursor = Cursors.Hand;
+            back.MouseEnter += (s, e) => back.ForeColor = UiStyle.TextPrimary;
+            back.MouseLeave += (s, e) => back.ForeColor = UiStyle.TextSecondary;
+            back.Click += (s, e) => BeginInvoke(new Action(GoBackToList));
+            card.Controls.Add(back);
+            card.Controls.Add(MakeLabel($"·  /GANTT {projectName}", FontSmall, UiStyle.TextSecondary,
+                new Rectangle(CardPadding + backW + 10, 8, inner - backW - 10, 20)));
+
+            // Project name + progress
+            card.Controls.Add(MakeLabel("+" + projectName, FontTitle,
+                SyntaxPalette.Get(SyntaxKind.Project, UiStyle.CardBackground, UiStyle.TextPrimary),
+                new Rectangle(CardPadding, 34, inner / 2, 26)));
+            int pct = (int)Math.Round(metrics.Progress * 100);
+            card.Controls.Add(MakeLabel($"{metrics.Completed}/{metrics.Active} done · {pct}%",
+                AppFonts.Get(10f, FontStyle.Bold), UiStyle.TextPrimary,
+                new Rectangle(CardPadding + inner / 2, 34, inner / 2, 26), ContentAlignment.MiddleRight));
+
+            // Section header with the visible range
+            card.Controls.Add(MakeLabel(
+                $"TASK SCHEDULE · {rangeStart.ToString("MMM d").ToUpperInvariant()} → {rangeEnd.ToString("MMM d").ToUpperInvariant()}",
+                FontSmall, UiStyle.TextSecondary, new Rectangle(CardPadding, 66, inner, 14)));
+
+            var tickFont = AppFonts.Get(8f);
+            var legendFont = AppFonts.Caption;
+            var rowFont = AppFonts.Get(9.5f);
+
+            card.Paint += (s, e) =>
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+                // ── Date ruler ticks (day numbers; "Jan 1" on month change) ──
+                int tickStep = spanDays <= 10 ? 1 : spanDays <= 21 ? 2 : 7;
+                DateTime? prevTick = null;
+                for (var d = rangeStart; d < rangeEnd; d = d.AddDays(tickStep))
+                {
+                    int tx = (int)Math.Round(XOf(d));
+                    bool monthStart = d.Day == 1 || (prevTick.HasValue && d.Month != prevTick.Value.Month);
+                    string tickLabel = monthStart ? d.ToString("MMM d") : d.Day.ToString();
+                    var tickColor = d.Date == today ? UiStyle.Accent : UiStyle.TextSecondary;
+                    var tickSize = TextRenderer.MeasureText(tickLabel, tickFont);
+                    TextRenderer.DrawText(g, tickLabel, tickFont,
+                        new Rectangle(tx - tickSize.Width / 2, 84, tickSize.Width + 4, 14), tickColor,
+                        TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+                    prevTick = d;
+                }
+
+                // "task" column caption
+                TextRenderer.DrawText(g, "task", tickFont,
+                    new Rectangle(CardPadding, 84, 40, 14), UiStyle.TextSecondary, TextFormatFlags.NoPadding);
+
+                // ── Today marker: full-height accent line through the rows ──
+                int todayX = (int)Math.Round(XOf(today));
+                using (var todayPen = new Pen(Color.FromArgb(153, UiStyle.Accent), 1))
+                    g.DrawLine(todayPen, todayX, rowsTop - 4, todayX, rowsBottom + 2);
+
+                // ── Task rows ──
+                for (int i = 0; i < shown.Count; i++)
+                {
+                    var t = shown[i];
+                    int ry = rowsTop + i * RowPitch;
+                    bool done = TodoMetrics.IsCompleted(t);
+                    bool archived = TodoMetrics.IsArchived(t);
+                    bool overdue = t.DueDate.HasValue && t.DueDate.Value.Date < today
+                                   && !done && !archived;
+
+                    // Key (measured, capped)
+                    int keyTextW = Math.Min(48, TextRenderer.MeasureText(t.ShortKey, FontBold).Width);
+                    TextRenderer.DrawText(g, t.ShortKey, FontBold,
+                        new Rectangle(CardPadding, ry + 3, keyTextW + 4, 16), UiStyle.TextSecondary,
+                        TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+
+                    // Priority dot — completed tasks show the done color (spec)
+                    Color dotColor = done ? UiStyle.StatusCompleted : DetailPriorityColor(t.Priority);
+                    int dotX = CardPadding + keyTextW + 8;
+                    using (var dotBrush = new SolidBrush(dotColor))
+                        g.FillEllipse(dotBrush, dotX, ry + 5, 11, 11);
+
+                    // Title (ellipsized inside the key column)
+                    int titleX = dotX + 17;
+                    int titleW = Math.Max(20, CardPadding + keyW - titleX);
+                    Color titleColor = done || archived ? UiStyle.TextSecondary : UiStyle.TextPrimary;
+                    var titleBounds = new Rectangle(titleX, ry + 1, titleW, RowH - 2);
+                    TextRenderer.DrawText(g, t.Title, rowFont, titleBounds, titleColor,
+                        TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
+                    if (done)
+                    {
+                        int shownW = Math.Min(titleW, TextRenderer.MeasureText(t.Title, rowFont).Width);
+                        using var strikePen = new Pen(UiStyle.TextSecondary, 1);
+                        g.DrawLine(strikePen, titleX, ry + 11, titleX + shownW, ry + 11);
+                    }
+
+                    // Bar: start → due in status color; overdue tail in critical
+                    var sDate = (t.StartDate ?? t.CreatedDate).Date;
+                    DateTime? dDate = t.DueDate?.Date;
+                    Color barColor = DetailStatusColor(t.Status);
+                    if (done) barColor = Color.FromArgb(178, barColor);   // spec: done bars at ~70%
+                    int by = ry + 5, bh = 12;
+                    int bx1 = Math.Max(barX, (int)Math.Round(XOf(sDate)));
+
+                    if (dDate.HasValue && dDate.Value > sDate)
+                    {
+                        int bx2 = Math.Min(barX + barW, (int)Math.Round(XOf(dDate.Value)));
+                        if (bx2 - bx1 < 4) bx2 = Math.Min(barX + barW, bx1 + 4);
+                        FillRoundRect(g, bx1, by, Math.Max(0, bx2 - bx1), bh, 3, barColor);
+
+                        if (overdue)
+                        {
+                            int tx2 = Math.Min(barX + barW, (int)Math.Round(XOf(today)));
+                            if (tx2 > bx2)
+                                FillRoundRect(g, bx2, by, tx2 - bx2, bh, 3, UiStyle.PriorityCritical);
+                        }
+
+                        // Due tick (2px, taller than the bar)
+                        if (!done && dDate.Value <= rangeEnd)
+                        {
+                            int dx = Math.Min(barX + barW, (int)Math.Round(XOf(dDate.Value)));
+                            using var tickBrush = new SolidBrush(overdue ? UiStyle.PriorityCritical : UiStyle.TextPrimary);
+                            g.FillRectangle(tickBrush, dx - 1, ry + 1, 2, 20);
+                        }
+                    }
+                    else
+                    {
+                        // No due date (or same-day): short stub at the start
+                        FillRoundRect(g, bx1, by, 8, bh, 3, barColor);
+                        if (dDate.HasValue && !done)
+                        {
+                            int dx = Math.Min(barX + barW, (int)Math.Round(XOf(dDate.Value)));
+                            using var tickBrush = new SolidBrush(UiStyle.TextPrimary);
+                            g.FillRectangle(tickBrush, dx - 1, ry + 1, 2, 20);
+                        }
+                    }
+                }
+
+                // ── Legend ──
+                var legendItems = new (string Name, Color Color)[]
+                {
+                    ("In progress", UiStyle.StatusInProgress),
+                    ("Todo", UiStyle.StatusTodo),
+                    ("Done", UiStyle.StatusCompleted),
+                    ("Overdue", UiStyle.PriorityCritical),
+                };
+                int lx = CardPadding;
+                foreach (var (name, color) in legendItems)
+                {
+                    using (var brush = new SolidBrush(color))
+                        g.FillPath(brush, UiStyle.RoundedRectPath(new Rectangle(lx, legendY + 3, 10, 8), 2));
+                    int nameW = TextRenderer.MeasureText(name, legendFont).Width;
+                    TextRenderer.DrawText(g, name, legendFont,
+                        new Rectangle(lx + 14, legendY, nameW + 4, 14), UiStyle.TextSecondary, TextFormatFlags.NoPadding);
+                    lx += 14 + nameW + 12;
+                }
+                const string legendHint = "bar = start → due · │ = today · ◇ = due date";
+                int hintW = TextRenderer.MeasureText(legendHint, legendFont).Width;
+                int hintX = CardPadding + inner - hintW;
+                if (truncated)
+                {
+                    string more = $"+{ordered.Count - shown.Count} more · /FILTER";
+                    int moreW = TextRenderer.MeasureText(more, legendFont).Width;
+                    if (lx + moreW + 12 <= hintX)
+                    {
+                        TextRenderer.DrawText(g, more, legendFont,
+                            new Rectangle(lx + 4, legendY, moreW + 4, 14), UiStyle.TextSecondary, TextFormatFlags.NoPadding);
+                    }
+                }
+                TextRenderer.DrawText(g, legendHint, legendFont,
+                    new Rectangle(hintX, legendY, hintW + 4, 14), UiStyle.TextSecondary, TextFormatFlags.NoPadding);
+            };
+
+            // Click a row to open that task's detail (same as the list)
+            card.MouseClick += (s, e) =>
+            {
+                if (e.Button != MouseButtons.Left) return;
+                int idx = (e.Y - rowsTop) / RowPitch;
+                if (idx < 0 || idx >= shown.Count) return;
+                if (e.Y - rowsTop - idx * RowPitch > RowH) return;
+                var key = shown[idx].ShortKey;
+                BeginInvoke(new Action(() => ShowTask(key)));
+            };
+            card.Cursor = Cursors.Hand;
+
+            return card;
+        }
+
+        private static void FillRoundRect(Graphics g, int x, int y, int w, int h, int radius, Color color)
+        {
+            if (w <= 0 || h <= 0) return;
+            using var brush = new SolidBrush(color);
+            using var path = UiStyle.RoundedRectPath(new Rectangle(x, y, w, h), Math.Min(radius, h / 2));
+            g.FillPath(brush, path);
+        }
+
         private Panel BuildUpcomingRow(TodoEntry todo, Rectangle bounds)
         {
             var row = new Panel
@@ -985,6 +1245,7 @@ namespace ActivityTracker.UI
             {
                 ViewMode.Task    => BuildTaskDetailCard(contentX, y, contentWidth),
                 ViewMode.Project => BuildProjectSummaryCard(contentX, y, contentWidth),
+                ViewMode.Gantt   => BuildGanttCard(contentX, y, contentWidth),
                 _ => null
             };
             if (detailCard != null)
@@ -1805,6 +2066,14 @@ namespace ActivityTracker.UI
                 case "show_project":
                     if (context.HasParameter("project"))
                         ShowProject(context.GetParameter<string>("project"));
+                    break;
+                case "show_gantt":
+                    if (context.HasParameter("project"))
+                        ShowGantt(context.GetParameter<string>("project"));
+                    break;
+                case "gantt_usage":
+                    // /GANTT with no project: hint reply already set by the command;
+                    // keep the list visible so the user can pick via autocomplete.
                     break;
                 case "apply_search":
                     _searchText = context.GetParameter<string>("text");
