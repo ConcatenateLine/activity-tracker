@@ -1894,60 +1894,20 @@ namespace ActivityTracker.UI
             }));
         }
 
+        private static CommandsHelpForm? _helpForm;   // static: survives Tasks window close/reopen
+
         private void ShowHelp()
         {
-            var helpForm = new Form
+            // /HELP toggles: close if open, otherwise show modeless so the
+            // command input stays usable while reading the reference.
+            if (_helpForm != null && !_helpForm.IsDisposed)
             {
-                Text = "TODO Commands Help",
-                Width = 650,
-                Height = 400,
-                StartPosition = FormStartPosition.Manual,
-                FormBorderStyle = FormBorderStyle.Sizable,
-                BackColor = UiStyle.Background
-            };
-        
-            var workingArea = Screen.FromControl(this).WorkingArea; // excludes the taskbar
-            const int margin = 24;
-
-            helpForm.Location = new Point(
-            workingArea.Left + (workingArea.Width - helpForm.Width) / 2,   // centered horizontally
-            workingArea.Bottom - helpForm.Height - margin);                 // anchored to the bottom
-
-            var helpText = new TextBox
-            {
-                Multiline = true,
-                ReadOnly = true,
-                ScrollBars = ScrollBars.Vertical,
-                Dock = DockStyle.Fill,
-                Text = EnhancedCommandParser.GetHelpText(),
-                Font = AppFonts.Body,
-                BackColor = UiStyle.BackgroundAlt,
-                ForeColor = UiStyle.TextPrimary,
-                BorderStyle = BorderStyle.None
-            };
-
-            helpForm.Controls.Add(helpText);
-            helpForm.KeyPreview = true;
-            helpForm.KeyDown += (s, e) =>
-            {
-                if (e.KeyCode == Keys.Escape)
-                {
-                    e.Handled = true;
-                    helpForm.Close();
-                }
-            };
-            helpText.Enter += (s, e) =>
-            {
-                // Windows auto-selects all text the first time a multiline text control
-                // gets focus after its handle is created. Defer past that moment so
-                // our own "no selection" wins instead.
-                BeginInvoke(new Action(() =>
-                {
-                    helpText.SelectionStart = 0;
-                    helpText.SelectionLength = 0;
-                }));
-            };
-            helpForm.ShowDialog(this);
+                _helpForm.Close();
+                return;
+            }
+            _helpForm = new CommandsHelpForm();
+            _helpForm.FormClosed += (s, e) => _helpForm = null;
+            _helpForm.Show();   // unowned: survives the Tasks window closing
         }
 
         private Panel CreateCard(Rectangle bounds, Color? borderColor = null)
