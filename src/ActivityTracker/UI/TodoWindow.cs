@@ -182,36 +182,65 @@ namespace ActivityTracker.UI
             var visibleNotes = notes.Take(MaxVisibleNotes).ToList();
             int extraNotes = notes.Count - visibleNotes.Count;
 
-            int baseContentEnd = hasDescription ? 266 : 198;
-            int notesY = baseContentEnd + 10;
-            int notesBodyHeight = notes.Count == 0 ? 20 : visibleNotes.Count * 22 + (extraNotes > 0 ? 18 : 0);
-            int cardHeight = notesY + 16 + notesBodyHeight + CardPadding;
+            // Wrapped-line measurements shared by layout and labels so
+            // long titles/descriptions/notes grow the card instead of clipping.
+            int titleH = WrappedHeight(todo.Title, inner, FontTitle, 4);
+            int descH = hasDescription ? WrappedHeight(todo.Description!.Trim(), inner, FontBody, 8) : 0;
+            var noteHeights = visibleNotes
+                .Select(n => WrappedHeight(n.Text, inner - 90, FontBody, 4)).ToList();
+
+            // Vertical cursor: every section flows from the measured height
+            // of the one above it (single-line title reproduces the old layout).
+            int cy = 34;
+            int badgeY = cy + titleH + 8;
+            int tlY = badgeY + 18 + 12;          // badges + gap
+            int barY = tlY + 20;
+            int labelY = tlY + 32;
+            int tilesY = tlY + 56;
+            int afterTiles = tilesY + 48 + 8;
+
+            int descHeaderY = afterTiles;
+            int descY = hasDescription ? descHeaderY + 16 : afterTiles;
+            int afterDesc = hasDescription ? descY + descH + 12 : afterTiles;
+
+            int notesHeaderY = afterDesc;
+            int ny = notesHeaderY + 16;
+            if (notes.Count == 0)
+            {
+                ny += 20;
+            }
+            else
+            {
+                for (int i = 0; i < visibleNotes.Count; i++)
+                    ny += noteHeights[i] + 6;
+                if (extraNotes > 0) ny += 18;
+            }
+            int hintY = ny + 6;
+            int cardHeight = hintY + 16 + CardPadding;
 
             var card = CreateCard(new Rectangle(x, y, width, cardHeight));
-
-            // var card = CreateCard(new Rectangle(x, y, width, hasDescription ? 278 : 210));
             AddBackLink(card);
- 
-            // Title
+
+            // Title (wraps up to 4 lines)
             card.Controls.Add(MakeLabel(todo.Title, FontTitle, UiStyle.TextPrimary,
-                new Rectangle(CardPadding, 34, inner, 26)));
+                new Rectangle(CardPadding, cy, inner, titleH)));
  
             // Key · priority · status · project · context
             int bx = CardPadding;
             int keyW = TextRenderer.MeasureText(todo.ShortKey, FontBold).Width;
             card.Controls.Add(MakeLabel(todo.ShortKey, FontBold, UiStyle.TextSecondary,
-                new Rectangle(bx, 64, keyW, 18), ContentAlignment.MiddleLeft, null, false));
+                new Rectangle(bx, badgeY, keyW, 18), ContentAlignment.MiddleLeft, null, false));
             bx += keyW + 8;
  
-            bx = AddBadge(card, todo.Priority.ToUpper(), DetailPriorityColor(todo.Priority), bx, 64) + 6;
-            bx = AddBadge(card, GetStatusShort(todo.Status), DetailStatusColor(todo.Status), bx, 64) + 12;
+            bx = AddBadge(card, todo.Priority.ToUpper(), DetailPriorityColor(todo.Priority), bx, badgeY) + 6;
+            bx = AddBadge(card, GetStatusLabel(todo.Status), DetailStatusColor(todo.Status), bx, badgeY) + 12;
  
             var project = todo.Project;
             if (!string.IsNullOrWhiteSpace(project))
             {
                 bx = AddChip(card, "+" + project,
                     SyntaxPalette.Get(SyntaxKind.Project, UiStyle.CardBackground, UiStyle.TextPrimary),
-                    bx, 64, () => ShowProject(project!)) + 10;
+                    bx, badgeY, () => ShowProject(project!)) + 10;
             }
  
             var context = todo.Context;
@@ -219,16 +248,16 @@ namespace ActivityTracker.UI
             {
                 AddChip(card, "@" + context,
                     SyntaxPalette.Get(SyntaxKind.Context, UiStyle.CardBackground, UiStyle.TextPrimary),
-                    bx, 64, null);
+                    bx, badgeY, null);
             }
  
             // Timeline
             card.Controls.Add(MakeLabel("TIMELINE", FontSmall, UiStyle.TextSecondary,
-                new Rectangle(CardPadding, 94, inner, 16)));
+                new Rectangle(CardPadding, tlY, inner, 16)));
  
             int third = inner / 3;
             card.Controls.Add(MakeLabel("Created " + TodoMetrics.FormatDate(todo.CreatedDate), FontSmall,
-                UiStyle.TextSecondary, new Rectangle(CardPadding, 126, third, 16)));
+                UiStyle.TextSecondary, new Rectangle(CardPadding, labelY, third, 16)));
  
             if (todo.DueDate.HasValue && timing.ElapsedFraction.HasValue)
             {
@@ -238,23 +267,23 @@ namespace ActivityTracker.UI
                 else if ((timing.DaysToDue ?? 0) < 0)
                     barColor = UiStyle.PriorityCritical;
  
-                card.Controls.Add(MakeBar(new Rectangle(CardPadding, 114, inner, 8),
+                card.Controls.Add(MakeBar(new Rectangle(CardPadding, barY, inner, 8),
                     Math.Min(1.0, timing.ElapsedFraction.Value), barColor));
  
                 card.Controls.Add(MakeLabel("Due " + TodoMetrics.FormatDate(todo.DueDate.Value), FontSmall,
-                    UiStyle.TextSecondary, new Rectangle(CardPadding + third * 2, 126, third, 16),
+                    UiStyle.TextSecondary, new Rectangle(CardPadding + third * 2, labelY, third, 16),
                     ContentAlignment.MiddleRight));
             }
             else
             {
                 card.Controls.Add(MakeLabel("No due date", FontSmall, UiStyle.TextSecondary,
-                    new Rectangle(CardPadding + third * 2, 126, third, 16), ContentAlignment.MiddleRight));
+                    new Rectangle(CardPadding + third * 2, labelY, third, 16), ContentAlignment.MiddleRight));
             }
  
             if (completed && todo.CompletedDate.HasValue)
             {
                 card.Controls.Add(MakeLabel("Completed " + TodoMetrics.FormatDate(todo.CompletedDate.Value), FontSmall,
-                    UiStyle.StatusCompleted, new Rectangle(CardPadding + third, 126, third, 16),
+                    UiStyle.StatusCompleted, new Rectangle(CardPadding + third, labelY, third, 16),
                     ContentAlignment.MiddleCenter));
             }
  
@@ -299,51 +328,57 @@ namespace ActivityTracker.UI
             else { t3v = "—"; t3c = "no due date"; }
  
             int tileW = (inner - 16) / 3;
-            AddTile(card, CardPadding, 150, tileW, t1v, t1c, UiStyle.TextPrimary);
-            AddTile(card, CardPadding + tileW + 8, 150, tileW, t2v, t2c, UiStyle.TextPrimary);
-            AddTile(card, CardPadding + (tileW + 8) * 2, 150, tileW, t3v, t3c, t3color);
+            AddTile(card, CardPadding, tilesY, tileW, t1v, t1c, UiStyle.TextPrimary);
+            AddTile(card, CardPadding + tileW + 8, tilesY, tileW, t2v, t2c, UiStyle.TextPrimary);
+            AddTile(card, CardPadding + (tileW + 8) * 2, tilesY, tileW, t3v, t3c, t3color);
  
-            // Description
+            // Description (wraps up to 8 lines, full text — height pre-measured)
             if (hasDescription)
             {
                 card.Controls.Add(MakeLabel("DESCRIPTION", FontSmall, UiStyle.TextSecondary,
-                    new Rectangle(CardPadding, 206, inner, 16)));
-                card.Controls.Add(MakeLabel(Truncate(todo.Description!.Trim(), 240), FontBody, UiStyle.TextPrimary,
-                    new Rectangle(CardPadding, 222, inner, 44), ContentAlignment.TopLeft));
+                    new Rectangle(CardPadding, descHeaderY, inner, 16)));
+                card.Controls.Add(MakeLabel(todo.Description!.Trim(), FontBody, UiStyle.TextPrimary,
+                    new Rectangle(CardPadding, descY, inner, descH), ContentAlignment.TopLeft));
             }
 
             // Notes
             card.Controls.Add(MakeLabel(notes.Count == 0 ? "NOTES" : $"NOTES ({notes.Count})", FontSmall,
-                UiStyle.TextSecondary, new Rectangle(CardPadding, notesY, inner, 16)));
+                UiStyle.TextSecondary, new Rectangle(CardPadding, notesHeaderY, inner, 16)));
 
-            int ny = notesY + 16;
+            int dny = notesHeaderY + 16;
             if (notes.Count == 0)
             {
-                card.Controls.Add(MakeLabel($"No notes yet · /NOTE {todo.ShortKey} <text>", FontBody,
-                    UiStyle.TextSecondary, new Rectangle(CardPadding, ny, inner, 20)));
+                card.Controls.Add(MakeLabel("No notes yet", FontBody,
+                    UiStyle.TextSecondary, new Rectangle(CardPadding, dny, inner, 20)));
             }
             else
             {
-                foreach (var note in visibleNotes)
+                for (int i = 0; i < visibleNotes.Count; i++)
                 {
-                    card.Controls.Add(MakeLabel(Truncate(note.Text, 70), FontBody, UiStyle.TextPrimary,
-                        new Rectangle(CardPadding, ny, inner - 90, 20)));
-                    card.Controls.Add(MakeLabel(TodoMetrics.FormatDate(note.CreatedDate), FontSmall,
-                        UiStyle.TextSecondary, new Rectangle(CardPadding + inner - 90, ny, 90, 20),
+                    var note = visibleNotes[i];
+                    int nh = noteHeights[i];
+                    card.Controls.Add(MakeLabel(note.Text, FontBody, UiStyle.TextPrimary,
+                        new Rectangle(CardPadding, dny, inner - 90, nh), ContentAlignment.TopLeft));
+                    card.Controls.Add(MakeLabel(FormatNoteTime(note.CreatedDate), FontSmall,
+                        UiStyle.TextSecondary, new Rectangle(CardPadding + inner - 90, dny, 90, nh),
                         ContentAlignment.MiddleRight));
-                    ny += 22;
+                    dny += nh + 6;
                 }
 
                 if (extraNotes > 0)
                 {
                     card.Controls.Add(MakeLabel($"+{extraNotes} earlier note{(extraNotes == 1 ? "" : "s")}",
-                        FontSmall, UiStyle.TextSecondary, new Rectangle(CardPadding, ny, inner, 18)));
+                        FontSmall, UiStyle.TextSecondary, new Rectangle(CardPadding, dny, inner, 18)));
                 }
             }
- 
+
+            // Persistent footer hint (spec): how to add another note
+            card.Controls.Add(MakeLabel($"/NOTE {todo.ShortKey} <text> adds another", FontSmall,
+                UiStyle.TextSecondary, new Rectangle(CardPadding, hintY, inner, 16)));
+
             return card;
         }
- 
+
         // ── Project summary ───────────────────────────────────────────────────────
  
         private Panel? BuildProjectSummaryCard(int x, int y, int width)
@@ -356,9 +391,8 @@ namespace ActivityTracker.UI
             var now = DateTime.Now;
             var s = TodoMetrics.ForProject(tasks[0].Project ?? _viewProject, tasks, now);
             int inner = width - CardPadding * 2;
-            int upcomingRows = Math.Max(1, s.Upcoming.Count);
- 
-            var card = CreateCard(new Rectangle(x, y, width, 266 + upcomingRows * 24 + CardPadding));
+            int rowsBottom = s.Upcoming.Count == 0 ? 290 : 266 + s.Upcoming.Count * 28 - 4;
+            var card = CreateCard(new Rectangle(x, y, width, rowsBottom + 36));
             AddBackLink(card);
  
             // Schedule badge (top right)
@@ -393,15 +427,17 @@ namespace ActivityTracker.UI
                 ("Completed",   s.Completed,  UiStyle.StatusCompleted),
                 ("Archived",    s.Archived,   UiStyle.StatusArchived)
             };
-            int itemW = inner / legend.Length;
-            for (int i = 0; i < legend.Length; i++)
+            int lx = CardPadding;
+            foreach (var item in legend)
             {
-                int ix = CardPadding + i * itemW;
-                var dot = new Panel { Location = new Point(ix, 86), Size = new Size(8, 8), BackColor = legend[i].Color };
+                var dot = new Panel { Location = new Point(lx, 86), Size = new Size(8, 8), BackColor = item.Color };
                 UiStyle.ApplyRoundedRegion(dot, 4);
                 card.Controls.Add(dot);
-                card.Controls.Add(MakeLabel($"{legend[i].Name} {legend[i].Count}", FontSmall, UiStyle.TextSecondary,
-                    new Rectangle(ix + 12, 81, itemW - 14, 18)));
+                string legendText = $"{item.Name} {item.Count}";
+                int lw = TextRenderer.MeasureText(legendText, FontSmall).Width;
+                card.Controls.Add(MakeLabel(legendText, FontSmall, UiStyle.TextSecondary,
+                    new Rectangle(lx + 12, 81, lw, 18)));
+                lx += 12 + lw + 14;
             }
  
             // Tiles: overdue · due soon · avg completion · duration
@@ -479,14 +515,14 @@ namespace ActivityTracker.UI
             }
  
             // Open tasks by priority
-            card.Controls.Add(MakeLabel("Open by priority", FontSmall, UiStyle.TextSecondary,
+            card.Controls.Add(MakeLabel("OPEN BY PRIORITY", FontSmall, UiStyle.TextSecondary,
                 new Rectangle(CardPadding, 221, 96, 18)));
  
             int px = CardPadding + 100;
             foreach (var priority in TodoMetrics.PriorityOrder)
             {
                 s.OpenByPriority.TryGetValue(priority, out int count);
-                px = AddBadge(card, $"{priority} {count}",
+                px = AddBadge(card, $"{priority.ToUpper()} {count}",
                     count > 0 ? DetailPriorityColor(priority) : UiStyle.StatusArchived, px, 221) + 6;
             }
  
@@ -508,6 +544,10 @@ namespace ActivityTracker.UI
                     ry += 28;
                 }
             }
+
+            // Spec footer hint: the project's Gantt lives behind /GANTT
+            card.Controls.Add(MakeLabel($"/GANTT {s.Name} opens the task schedule view", FontSmall,
+                UiStyle.TextSecondary, new Rectangle(CardPadding, rowsBottom + 8, inner, 16)));
  
             return card;
         }
@@ -529,7 +569,7 @@ namespace ActivityTracker.UI
  
             var keyLabel = MakeLabel(todo.ShortKey, FontBold, UiStyle.TextSecondary, new Rectangle(0, 0, 50, 24));
  
-            var prio = MakeLabel(todo.Priority.Substring(0, 1).ToUpper(), FontSmall, Color.White,
+            var prio = MakeLabel(todo.Priority.Substring(0, 1).ToUpper(), FontSmall, UiStyle.TextPrimary,
                 new Rectangle(55, 4, 15, 15), ContentAlignment.MiddleCenter, DetailPriorityColor(todo.Priority), false);
             UiStyle.ApplyRoundedRegion(prio, 7);
  
@@ -595,7 +635,7 @@ namespace ActivityTracker.UI
         private static int AddBadge(Panel card, string text, Color back, int x, int y)
         {
             int w = TextRenderer.MeasureText(text, FontBold).Width + 12;
-            var badge = MakeLabel(text, FontBold, Color.White, new Rectangle(x, y, w, 18),
+            var badge = MakeLabel(text, FontBold, UiStyle.TextPrimary, new Rectangle(x, y, w, 18),
                 ContentAlignment.MiddleCenter, back, false);
             UiStyle.ApplyRoundedRegion(badge, 4);
             card.Controls.Add(badge);
@@ -961,7 +1001,10 @@ namespace ActivityTracker.UI
             // Task list area
             // var todos = _database.GetTodos(_statusFilter, _priorityFilter, _projectFilter, _contextFilter);
             var visibleTasks = GetVisibleTasks(out int totalMatching);
-            int taskListHeight = Math.Min(400, 38 + Math.Max(1, visibleTasks.Count) * 28 + CardPadding);
+            // Spec empty state: centered icon, teaching copy, /HELP chip.
+            int taskListHeight = visibleTasks.Count == 0
+                ? 250
+                : Math.Min(400, 38 + Math.Max(1, visibleTasks.Count) * 28 + CardPadding);
 
             var taskListCard = CreateCard(new Rectangle(contentX, y, contentWidth, taskListHeight));
             var header = AddCardHeader(taskListCard, BuildScopeText());
@@ -970,17 +1013,7 @@ namespace ActivityTracker.UI
             int taskY = 34;
             if (visibleTasks.Count == 0)
             {
-                var emptyLabel = new Label
-                {
-                    Text = "No tasks found. Use /ADD to create a task.",
-                    Font = AppFonts.SectionLabel,
-                    ForeColor = UiStyle.TextSecondary,
-                    Location = new Point(CardPadding, 0),
-                    Size = new Size(taskListCard.Width - CardPadding * 2, taskListCard.Height - 34),
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    BackColor = UiStyle.CardBackground
-                };
-                taskListCard.Controls.Add(emptyLabel);
+                BuildEmptyState(taskListCard);
             }
             else
             {
@@ -1013,6 +1046,63 @@ namespace ActivityTracker.UI
 
             AddReplyCard(contentX, ref y, contentWidth);
             _expandedHeight = y + OuterPadding + _commandHeight;
+        }
+
+        /// <summary>Spec empty state: ✓ tile, "No tasks yet", an /ADD example
+        /// and a /HELP chip — teaches the primary command instead of a blank list.</summary>
+        private void BuildEmptyState(Panel card)
+        {
+            int cx = card.Width / 2;
+            int top = 44;
+
+            var iconTile = new Panel
+            {
+                Location = new Point(cx - 22, top),
+                Size = new Size(44, 44),
+                BackColor = UiStyle.BackgroundAlt
+            };
+            UiStyle.ApplyRoundedRegion(iconTile, 12);
+            iconTile.Controls.Add(new Label
+            {
+                Text = "✓",
+                Font = AppFonts.Get(18f, FontStyle.Bold),
+                ForeColor = UiStyle.TextSecondary,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = UiStyle.BackgroundAlt
+            });
+            card.Controls.Add(iconTile);
+
+            card.Controls.Add(MakeLabel("No tasks yet", AppFonts.Get(11f, FontStyle.Bold),
+                UiStyle.TextPrimary,
+                new Rectangle(cx - 120, top + 56, 240, 18), ContentAlignment.MiddleCenter));
+
+            card.Controls.Add(MakeLabel("Create your first task —", AppFonts.Get(9.5f),
+                UiStyle.TextSecondary,
+                new Rectangle(cx - 160, top + 80, 320, 16), ContentAlignment.MiddleCenter));
+            card.Controls.Add(MakeLabel("/ADD Write release notes High +activity-tracker due:Fri",
+                AppFonts.Get(9.5f), UiStyle.TextPrimary,
+                new Rectangle(cx - 160, top + 98, 320, 16), ContentAlignment.MiddleCenter));
+
+            string helpText = "/HELP shows every command";
+            int chipW = TextRenderer.MeasureText(helpText, AppFonts.Caption).Width + 20;
+            var chip = new Panel
+            {
+                Location = new Point(cx - chipW / 2, top + 128),
+                Size = new Size(chipW, 24),
+                BackColor = UiStyle.BackgroundAlt
+            };
+            UiStyle.ApplyRoundedRegion(chip, 6);
+            chip.Controls.Add(new Label
+            {
+                Text = helpText,
+                Font = AppFonts.Caption,
+                ForeColor = UiStyle.TextSecondary,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = UiStyle.BackgroundAlt
+            });
+            card.Controls.Add(chip);
         }
 
         /// <summary>Assistant reply card between the content card and the
@@ -1088,7 +1178,9 @@ namespace ActivityTracker.UI
 
         private Panel CreateTaskItem(TodoEntry todo, Point location, int width)
         {
-            const int StatusW = 40, DueW = 72, MetaW = 150, Gap = 6, TitleX = 72;
+            // Spec columns: key 50 · priority chip 22 · title flex ·
+            // +project @context 150 (right) · due 72 (right) · status 40.
+            const int StatusW = 40, DueW = 72, MetaW = 150, Gap = 6, TitleX = 80;
             int statusX = width - StatusW;
             int dueX    = statusX - Gap - DueW;
             int metaX   = dueX - Gap - MetaW;
@@ -1124,10 +1216,10 @@ namespace ActivityTracker.UI
             {
                 Text = todo.Priority.Substring(0, 1).ToUpper(),
                 Font = AppFonts.MicroBold,
-                ForeColor = Color.White,
+                ForeColor = UiStyle.TextPrimary,
                 BackColor = priorityColor,
                 Location = new Point(50, 6),
-                Size = new Size(16, 14),
+                Size = new Size(22, 14),
                 TextAlign = ContentAlignment.MiddleCenter
             };
             UiStyle.ApplyRoundedRegion(priorityLabel, 3);
@@ -1158,7 +1250,7 @@ namespace ActivityTracker.UI
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(metaX, 0),
                 Size = new Size(MetaW, 26),
-                TextAlign = ContentAlignment.MiddleLeft,
+                TextAlign = ContentAlignment.MiddleRight,
                 AutoEllipsis = true,
                 BackColor = UiStyle.CardBackground
             };
@@ -1191,7 +1283,7 @@ namespace ActivityTracker.UI
             {
                 Text = GetStatusShort(todo.Status),
                 Font = AppFonts.Caption,
-                ForeColor = Color.White,
+                ForeColor = UiStyle.TextPrimary,
                 BackColor = statusColor,
                 Location = new Point(statusX, 6),
                 Size = new Size(StatusW, 14),
@@ -1759,6 +1851,14 @@ namespace ActivityTracker.UI
 
             BuildContent();   // recalculates _expandedHeight
 
+            // Wrapped detail cards can grow tall — never let the window
+            // exceed the work area (content caps keep this rare).
+            if (_workArea.Height > 0)
+            {
+                int maxH = _workArea.Height - TopRestMargin - 16;
+                if (_expandedHeight > maxH) _expandedHeight = maxH;
+            }
+
             if (_commandPanel != null)
             {
                 _commandPanel.Height = _commandHeight;
@@ -1970,10 +2070,47 @@ namespace ActivityTracker.UI
             header.Width = bar.Left - 8 - header.Left;
         }
 
+        /// <summary>Pixel height a Label needs to wrap `text` in `width`.
+        /// maxLines caps the result (label ellipsizes beyond it).</summary>
+        private static int WrappedHeight(string text, int width, Font font, int maxLines)
+        {
+            var size = TextRenderer.MeasureText(text, font, new Size(width, 8192),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            int h = size.Height + 2;   // slack so the last line never clips
+            int cap = maxLines * font.Height + 2;
+            return h > cap ? cap : h;
+        }
+
         private static string Truncate(string text, int maxChars)
         {
             if (string.IsNullOrEmpty(text) || text.Length <= maxChars) return text;
             return text.Substring(0, maxChars - 1) + "…";
+        }
+
+        /// <summary>Spec note timestamp: "Today 14:32" / "Yesterday 17:05" /
+        /// "Dec 22" for this year, "Dec 22, 2024" otherwise.</summary>
+        private static string FormatNoteTime(DateTime dt)
+        {
+            var now = DateTime.Now;
+            if (dt.Date == now.Date)
+                return $"Today {dt:HH:mm}";
+            if (dt.Date == now.Date.AddDays(-1))
+                return $"Yesterday {dt:HH:mm}";
+            return dt.Year == now.Year ? $"{dt:MMM d}" : $"{dt:MMM d, yyyy}";
+        }
+
+        /// <summary>Full status name for detail badges ("IN PROGRESS", not "INP").</summary>
+        private static string GetStatusLabel(string status)
+        {
+            return status.ToLower() switch
+            {
+                "todo" => "TODO",
+                "inprogress" => "IN PROGRESS",
+                "review" => "REVIEW",
+                "completed" => "DONE",
+                "archived" => "ARCHIVED",
+                _ => status.ToUpper()
+            };
         }
 
         private static string GetStatusShort(string status)
