@@ -15,9 +15,10 @@ namespace ActivityTracker.UI
     /// holds while visible (paused while hovered), then slides straight back
     /// up and closes. There is no resize, morph, or expand/collapse animation.
     ///
-    /// Content: a "Last activity" section (recent work items), then two
-    /// columns - latest notes (left) and last clipboard copies, click to
-    /// re-copy (right). Every section is conditional on having data.
+    /// Content: a full-width notch bar ("Resume · away X min"), then one card
+    /// with three side-by-side sections — last activity, latest notes and last
+    /// clipboard copies (click a copy chip to re-copy) — each row a compact
+    /// timestamped chip. An all-empty state gets its own centered card.
     /// </summary>
     public class ResumeNotification : Form
     {
@@ -67,28 +68,35 @@ namespace ActivityTracker.UI
         }
 
         // --- Shape / sizing ---
-        private const int ExpandedWidth = 560;
-        private const int MaxExpandedRadius = 20;
-        // Large inward/concave top corners, matching the screen-attached
-        // notch silhouette from the reference.
-        private const int NotchTopInset = 20;
-        private const int NotchTopCurveDepth = 20;
+        private const int ExpandedWidth = 960;
+        private const int BottomRadius = 20;
+        // Concave "inverted round" top corners — the signature notch silhouette.
+        // Wide elliptical scoop (cornerWidth >> cornerHeight) reads as the
+        // classic notch rather than a symmetric round.
+        private const int NotchTopInset = 72;
+        private const int NotchTopCurveDepth = 58;
         private const int TopRestMargin = 0;
 
-        // Notch stack geometry. The top bar and each content card are separate
-        // surfaces, with the dark background visible in the gaps between them.
-        private const int NotchBarWidth = 390;
+        // Notch stack geometry. The top bar spans the full width; the content
+        // card and footer sit below it on the notch background.
         private const int NotchBarHeight = 42;
         private const int CardGap = 8;
         private const int OuterPadding = 10;
         private const int CardPadding = 12;
+        private const int ColumnGap = 12;
         private const int CardRadius = 14;
         private const int ContainerBorderWidth = 1;
 
+        private const int ColumnHeaderHeight = 18;
+        private const int ColumnHeaderGap = 7;
+        private const int ChipHeight = 28;
+        private const int ChipGap = 6;
+        private const int MaxRowsPerColumn = 4;
+        private const int ChipRadius = 8;
+
         private const int HoldDurationMs = 9500;
 
-        private const int MaxCopyChars = 300;
-        private const int CloseGlyphRightMargin = 20;
+        private const int CloseGlyphSize = 28;
 
         private Timer? _phaseTimer;
         private bool _isClosing = false;
@@ -100,11 +108,18 @@ namespace ActivityTracker.UI
 
         private readonly List<Control> _expandedControls = new();
 
+        private IReadOnlyList<ActivityItem> _work = Array.Empty<ActivityItem>();
+        private IReadOnlyList<ActivityItem> _notes = Array.Empty<ActivityItem>();
+        private IReadOnlyList<ActivityItem> _copies = Array.Empty<ActivityItem>();
+        private string _awayText = string.Empty;
+        private Action? _onViewAll;
+
         // == Singleton pattern for ResumeNotification ==
         private static ResumeNotification? _currentInstance;
 
         public static void ShowSingle(IReadOnlyList<ActivityItem> work,
-            IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
+            IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies,
+            string awayText, Action? onViewAll = null)
         {
             if (_currentInstance is { IsDisposed: false })
             {
@@ -122,14 +137,21 @@ namespace ActivityTracker.UI
                 return;
             }
 
-            _currentInstance = new ResumeNotification(work, notes, copies);
+            _currentInstance = new ResumeNotification(work, notes, copies, awayText, onViewAll);
             _currentInstance.ShowSlide();
         }
 
         public ResumeNotification(IReadOnlyList<ActivityItem> work,
-            IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
+            IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies,
+            string awayText, Action? onViewAll = null)
         {
             UiStyle.ThemeChanged += OnThemeChanged;
+
+            _work = work;
+            _notes = notes;
+            _copies = copies;
+            _awayText = awayText;
+            _onViewAll = onViewAll;
 
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.Manual;
@@ -144,7 +166,7 @@ namespace ActivityTracker.UI
             this.DoubleBuffered = true;
 
             this.Width = ExpandedWidth;
-            BuildExpandedContent(work, notes, copies); // fixed notch layout; content is visible for slide animation
+            BuildExpandedContent(); // fixed notch layout; content is visible for slide animation
 
             // Hover pauses only the hold timer. Entrance and exit remain simple
             // vertical slides; the notification never resizes or morphs.
@@ -177,9 +199,19 @@ namespace ActivityTracker.UI
         private void OnThemeChanged()
         {
             if (InvokeRequired) { BeginInvoke(OnThemeChanged); return; }
-            UiStyle.RetintTree(this);
-            // plus any window-specific re-tinting: selected tab button colors,
-            // the Paint-based border colors on cards/textboxes, etc.
+
+            // Rebuild the whole content tree: chips, cards and labels all read
+            // UiStyle colors at creation time, so a rebuild is the simplest
+            // way to guarantee every surface repaints in the new theme.
+            foreach (var control in _expandedControls)
+            {
+                this.Controls.Remove(control);
+                control.Dispose();
+            }
+            _expandedControls.Clear();
+
+            BackColor = UiStyle.NotchBackground;
+            BuildExpandedContent();
         }
 
 
@@ -257,212 +289,328 @@ namespace ActivityTracker.UI
             base.WndProc(ref m);
         }
 
-        private void BuildExpandedContent(IReadOnlyList<ActivityItem> work,
-            IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies)
+        // Content corridor: child HWNDs aren't clipped by the form Region, so
+        // everything must be positioned inside the area left by the concave
+        // top corners manually.
+        private const int ContentX = NotchTopInset + OuterPadding;
+        private const int ContentWidth = ExpandedWidth - NotchTopInset * 2 - OuterPadding * 2;
+        private const int BarWidth = ExpandedWidth - NotchTopInset * 2;
+        private const int BarX = NotchTopInset;
+
+        private int ColumnWidth =>
+            (ContentWidth - CardPadding * 2 - ColumnGap * 2) / 3;
+
+        private const int SummaryCardHeight = CardPadding + ColumnHeaderHeight
+            + ColumnHeaderGap + MaxRowsPerColumn * ChipHeight
+            + (MaxRowsPerColumn - 1) * ChipGap + CardPadding;
+        private const int EmptyCardHeight = 132;
+        private const int FooterHeight = 22;
+
+        private void BuildExpandedContent()
         {
-            // Fixed notch layout: the top bar sits in the screen-attached
-            // notch, while all inner cards are constrained to the narrower
-            // content corridor created by the concave top corners. This is
-            // important: the outer Region clips anything outside that corridor.
+            // Fixed notch layout: a full-width bar flush with the screen top,
+            // one card holding three side-by-side timestamped sections, and a
+            // footer row on the notch background.
             int y = 0;
-
-            int contentX = NotchTopInset + OuterPadding;
-            int contentWidth = ExpandedWidth - (NotchTopInset * 2) - (OuterPadding * 2);
-
-            // Keep the header centered inside the same visible corridor.
-            int barWidth = Math.Min(NotchBarWidth, ExpandedWidth - NotchTopInset * 2);
-            int barX = (ExpandedWidth - barWidth) / 2;
 
             var notchBar = new Panel
             {
-                Location = new Point(barX, y),
-                Size = new Size(barWidth, NotchBarHeight),
-                BackColor = UiStyle.NotchBar,
-                Visible = true
+                Location = new Point(BarX, y),
+                Size = new Size(BarWidth, NotchBarHeight),
+                BackColor = UiStyle.NotchBar
             };
-            UiStyle.ApplyTopAnchoredRegion(notchBar, NotchBarHeight / 2);
+            UiStyle.ApplyTopAnchoredRegion(notchBar, BottomRadius);
             this.Controls.Add(notchBar);
             _expandedControls.Add(notchBar);
 
-            var icon = new PictureBox
+            var badge = new Label
             {
-                Image = IconGenerator.CreateActivityIcon(),
+                Text = "AT",
+                Font = AppFonts.MicroBold,
+                ForeColor = UiStyle.Background,
+                BackColor = UiStyle.Accent,
+                Location = new Point(16, 12),
                 Size = new Size(18, 18),
-                SizeMode = PictureBoxSizeMode.Zoom,
-                Location = new Point(12, 12),
-                BackColor = UiStyle.NotchBar
+                TextAlign = ContentAlignment.MiddleCenter
             };
-            notchBar.Controls.Add(icon);
+            UiStyle.ApplyRoundedRegion(badge, 4);
+            notchBar.Controls.Add(badge);
 
             var title = new Label
             {
                 Text = "Resume",
                 Font = AppFonts.Title,
                 ForeColor = UiStyle.TextPrimary,
-                Location = new Point(38, 0),
-                Size = new Size(150, NotchBarHeight),
+                Location = new Point(42, 0),
+                Size = new Size(72, NotchBarHeight),
                 TextAlign = ContentAlignment.MiddleLeft,
                 BackColor = UiStyle.NotchBar
             };
             notchBar.Controls.Add(title);
 
+            bool hasContent = _work.Count > 0 || _notes.Count > 0 || _copies.Count > 0;
+
+            var away = new Label
+            {
+                Text = _awayText,
+                Font = AppFonts.Get(9.5f, FontStyle.Italic),
+                ForeColor = UiStyle.TextSecondary,
+                Location = new Point(118, 0),
+                Size = new Size(160, NotchBarHeight),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = UiStyle.NotchBar,
+                Visible = hasContent && !string.IsNullOrEmpty(_awayText)
+            };
+            notchBar.Controls.Add(away);
+
             var closeGlyph = UiStyle.CreateCloseGlyph(() => Dismiss());
-            closeGlyph.Size = new Size(28, 28);
-            closeGlyph.Location = new Point(barWidth - 34, 7);
+            closeGlyph.Size = new Size(CloseGlyphSize, CloseGlyphSize);
+            closeGlyph.Location = new Point(BarWidth - 16 - CloseGlyphSize, 7);
+            closeGlyph.BackColor = UiStyle.NotchBar;
             notchBar.Controls.Add(closeGlyph);
 
             y = NotchBarHeight + CardGap;
+            int cardWidth = ContentWidth;
 
-            if (work.Count > 0)
+            if (!hasContent)
             {
-                int height = 38 + Math.Min(3, work.Count) * 22 + CardPadding;
-                var card = CreateCard(new Rectangle(
-                    contentX, y, contentWidth, height));
-                AddCardHeader(card, "Last activity");
-
-                int itemY = 34;
-                foreach (var workItem in work.Take(3))
-                {
-                    var label = CreateCardLabel(
-                        $"Recent work on {workItem.Text}",
-                        new Point(CardPadding, itemY),
-                        new Size(card.Width - CardPadding * 2, 20),
-                        9f);
-                    card.Controls.Add(label);
-                    itemY += 22;
-                }
-
+                BuildEmptyCard(new Rectangle(ContentX, y, cardWidth, EmptyCardHeight));
+                y += EmptyCardHeight + CardGap;
+            }
+            else
+            {
+                var card = CreateCard(new Rectangle(ContentX, y, cardWidth, SummaryCardHeight));
+                AddSummaryColumns(card);
                 this.Controls.Add(card);
                 _expandedControls.Add(card);
-                y += height + CardGap;
-            }
+                y += SummaryCardHeight + CardGap;
 
-            bool hasNotes = notes.Count > 0;
-            bool hasCopies = copies.Count > 0;
-
-            if (hasNotes || hasCopies)
-            {
-                int availableWidth = contentWidth;
-                int columnWidth = hasNotes && hasCopies
-                    ? (availableWidth - CardGap) / 2
-                    : availableWidth;
-
-                int notesHeight = hasNotes
-                    ? 38 + Math.Min(5, notes.Count) * 20 + CardPadding
-                    : 0;
-                int copiesHeight = hasCopies
-                    ? 38 + Math.Min(5, copies.Count) * 32 + CardPadding
-                    : 0;
-                int cardHeight = Math.Max(notesHeight, copiesHeight);
-
-                if (hasNotes)
-                {
-                    var notesCard = CreateCard(new Rectangle(
-                        contentX, y, columnWidth, cardHeight));
-                    AddCardHeader(notesCard, "Latest notes");
-
-                    int noteY = 34;
-                    foreach (var note in notes.Take(5))
-                    {
-                        var label = CreateCardLabel(
-                            $"• {Truncate(note.Text, 52)}",
-                            new Point(CardPadding, noteY),
-                            new Size(columnWidth - CardPadding * 2, 18),
-                            8.5f);
-                        notesCard.Controls.Add(label);
-                        noteY += 20;
-                    }
-
-                    this.Controls.Add(notesCard);
-                    _expandedControls.Add(notesCard);
-                }
-
-                if (hasCopies)
-                {
-                    int rightX = contentX + columnWidth + CardGap;
-                    var copiesCard = CreateCard(new Rectangle(
-                        rightX, y, columnWidth, cardHeight));
-                    AddCardHeader(copiesCard, "Last copies");
-
-                    int copyY = 34;
-                    foreach (var copy in copies.Take(5))
-                    {
-                        var copyPanel = new Panel
-                        {
-                            Location = new Point(CardPadding, copyY),
-                            Size = new Size(columnWidth - CardPadding * 2, 28),
-                            BackColor = UiStyle.CopyBackground,
-                            Cursor = Cursors.Hand
-                        };
-                        UiStyle.ApplyRoundedRegion(copyPanel, 8);
-
-                        var copyLabel = new Label
-                        {
-                            Text = Truncate(copy.Text, MaxCopyChars),
-                            Font = AppFonts.Body,
-                            ForeColor = UiStyle.TextPrimary,
-                            Location = new Point(8, 0),
-                            Size = new Size(copyPanel.Width - 16, copyPanel.Height),
-                            TextAlign = ContentAlignment.MiddleLeft,
-                            AutoEllipsis = true,
-                            Cursor = Cursors.Hand,
-                            BackColor = UiStyle.CopyBackground
-                        };
-
-                        copyPanel.Controls.Add(copyLabel);
-                        copyPanel.Click += (s, e) => CopyToClipboard(copy.Text, copyLabel);
-                        copyLabel.Click += (s, e) => CopyToClipboard(copy.Text, copyLabel);
-
-                        EventHandler enter = (s, e) =>
-                        {
-                            copyPanel.BackColor = UiStyle.HoverBackground;
-                            copyLabel.BackColor = UiStyle.HoverBackground;
-                            copyLabel.ForeColor = UiStyle.HoverText;
-                        };
-                        EventHandler leave = (s, e) =>
-                        {
-                            copyPanel.BackColor = UiStyle.CopyBackground;
-                            copyLabel.BackColor = UiStyle.CopyBackground;
-                            copyLabel.ForeColor = UiStyle.TextPrimary;
-                        };
-
-                        copyPanel.MouseEnter += enter;
-                        copyPanel.MouseLeave += leave;
-                        copyLabel.MouseEnter += enter;
-                        copyLabel.MouseLeave += leave;
-
-                        copiesCard.Controls.Add(copyPanel);
-                        copyY += 32;
-                    }
-
-                    this.Controls.Add(copiesCard);
-                    _expandedControls.Add(copiesCard);
-                }
-
-                y += cardHeight + CardGap;
-            }
-
-            if (!hasNotes && !hasCopies && work.Count == 0)
-            {
-                var emptyCard = CreateCard(new Rectangle(
-                    contentX, y, contentWidth, 58));
-                var emptyLabel = new Label
-                {
-                    Text = "No recent activity to show.",
-                    Font = AppFonts.Body,
-                    ForeColor = UiStyle.TextSecondary,
-                    Location = new Point(CardPadding, 0),
-                    Size = new Size(emptyCard.Width - CardPadding * 2, emptyCard.Height),
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    BackColor = UiStyle.CardBackground
-                };
-                emptyCard.Controls.Add(emptyLabel);
-                this.Controls.Add(emptyCard);
-                _expandedControls.Add(emptyCard);
-                y += emptyCard.Height + CardGap;
+                BuildFooter(y);
+                y += FooterHeight;
             }
 
             _expandedHeight = y + OuterPadding;
+        }
+
+        private void AddSummaryColumns(Panel card)
+        {
+            AddColumn(card, 0, "LAST ACTIVITY", null, _work, false);
+            AddColumn(card, 1, "LATEST NOTES", null, _notes, false);
+            AddColumn(card, 2, "LAST COPIES", "· click to re-copy", _copies, true);
+        }
+
+        private void AddColumn(Panel card, int index, string header, string? suffix,
+            IReadOnlyList<ActivityItem> items, bool isCopy)
+        {
+            int colX = CardPadding + index * (ColumnWidth + ColumnGap);
+
+            var headerLabel = new Label
+            {
+                Text = header,
+                Font = AppFonts.Get(9.5f),
+                ForeColor = UiStyle.TextSecondary,
+                Location = new Point(colX, CardPadding),
+                Size = new Size(ColumnWidth, ColumnHeaderHeight),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = UiStyle.CardBackground
+            };
+            card.Controls.Add(headerLabel);
+
+            if (!string.IsNullOrEmpty(suffix))
+            {
+                int headerWidth = TextRenderer.MeasureText(header, headerLabel.Font).Width;
+                card.Controls.Add(new Label
+                {
+                    Text = suffix,
+                    Font = AppFonts.Get(8f),
+                    ForeColor = UiStyle.TextSecondary,
+                    Location = new Point(colX + headerWidth + 6, CardPadding + 4),
+                    AutoSize = true,
+                    BackColor = UiStyle.CardBackground
+                });
+            }
+
+            int rowY = CardPadding + ColumnHeaderHeight + ColumnHeaderGap;
+            foreach (var item in items.Take(MaxRowsPerColumn))
+            {
+                card.Controls.Add(CreateChip(
+                    new Rectangle(colX, rowY, ColumnWidth, ChipHeight),
+                    item, CollapseWhitespace(item.Text), isCopy));
+                rowY += ChipHeight + ChipGap;
+            }
+        }
+
+        private Control CreateChip(Rectangle bounds, ActivityItem item, string text, bool isCopy)
+        {
+            var chip = new Panel
+            {
+                Location = bounds.Location,
+                Size = bounds.Size,
+                BackColor = isCopy ? UiStyle.CopyBackground : UiStyle.BackgroundAlt,
+                Cursor = isCopy ? Cursors.Hand : Cursors.Default
+            };
+            UiStyle.ApplyRoundedRegion(chip, ChipRadius);
+            chip.Paint += (s, e) =>
+            {
+                using var pen = new Pen(UiStyle.Border, 1f);
+                using var path = UiStyle.RoundedRectPath(
+                    new Rectangle(0, 0, chip.Width - 1, chip.Height - 1), ChipRadius);
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                e.Graphics.DrawPath(pen, path);
+            };
+
+            const int padX = 9;
+            const int timeWidth = 44;
+
+            var textLabel = new Label
+            {
+                Text = string.IsNullOrWhiteSpace(text) ? "(empty)" : text,
+                Font = AppFonts.Get(9.5f),
+                ForeColor = UiStyle.TextPrimary,
+                Location = new Point(padX, 0),
+                Size = new Size(bounds.Width - padX * 2 - timeWidth - 4, bounds.Height),
+                TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true,
+                BackColor = chip.BackColor,
+                Cursor = chip.Cursor
+            };
+
+            var timeLabel = new Label
+            {
+                Text = item.Timestamp.ToString("HH:mm"),
+                Font = AppFonts.Get(8f),
+                ForeColor = UiStyle.TextSecondary,
+                Location = new Point(bounds.Width - padX - timeWidth, 0),
+                Size = new Size(timeWidth, bounds.Height),
+                TextAlign = ContentAlignment.MiddleRight,
+                BackColor = chip.BackColor
+            };
+
+            chip.Controls.Add(textLabel);
+            chip.Controls.Add(timeLabel);
+
+            if (isCopy)
+            {
+                void SetChipColor(Color c)
+                {
+                    chip.BackColor = c;
+                    textLabel.BackColor = c;
+                    timeLabel.BackColor = c;
+                }
+
+                EventHandler enter = (s, e) => SetChipColor(UiStyle.HoverBackground);
+                EventHandler leave = (s, e) => SetChipColor(UiStyle.CopyBackground);
+                chip.MouseEnter += enter;
+                textLabel.MouseEnter += enter;
+                timeLabel.MouseEnter += enter;
+                chip.MouseLeave += leave;
+                textLabel.MouseLeave += leave;
+                timeLabel.MouseLeave += leave;
+
+                EventHandler copy = (s, e) => CopyToClipboard(item.Text, textLabel);
+                chip.Click += copy;
+                textLabel.Click += copy;
+            }
+
+            return chip;
+        }
+
+        private void BuildEmptyCard(Rectangle bounds)
+        {
+            var card = CreateCard(bounds);
+            int cx = card.Width / 2;
+
+            var moon = new Panel
+            {
+                Location = new Point(cx - 20, CardPadding + 4),
+                Size = new Size(40, 40),
+                BackColor = UiStyle.BackgroundAlt
+            };
+            UiStyle.ApplyRoundedRegion(moon, 20);
+            moon.Paint += (s, e) =>
+            {
+                using var pen = new Pen(UiStyle.Border, 1f);
+                e.Graphics.DrawEllipse(pen, 0, 0, moon.Width - 1, moon.Height - 1);
+            };
+            moon.Controls.Add(new Label
+            {
+                Text = "☾",
+                Font = AppFonts.Get(15f),
+                ForeColor = UiStyle.TextSecondary,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = UiStyle.BackgroundAlt
+            });
+            card.Controls.Add(moon);
+
+            card.Controls.Add(new Label
+            {
+                Text = "Nothing to resume yet",
+                Font = AppFonts.Get(11f, FontStyle.Bold),
+                ForeColor = UiStyle.TextPrimary,
+                Location = new Point(16, 66),
+                Size = new Size(card.Width - 32, 18),
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = UiStyle.CardBackground
+            });
+
+            card.Controls.Add(new Label
+            {
+                Text = "No notes, copies or activity recorded since the last idle period.\r\n" +
+                       "Keep working — this fills in automatically.",
+                Font = AppFonts.Get(9.5f),
+                ForeColor = UiStyle.TextSecondary,
+                Location = new Point(16, 90),
+                Size = new Size(card.Width - 32, 30),
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = UiStyle.CardBackground
+            });
+
+            this.Controls.Add(card);
+            _expandedControls.Add(card);
+        }
+
+        private void BuildFooter(int y)
+        {
+            var viewAll = new Label
+            {
+                Text = "View all →",
+                Font = AppFonts.Get(9.5f),
+                ForeColor = UiStyle.Accent,
+                Location = new Point(ContentX + 4, y + 4),
+                AutoSize = true,
+                Cursor = Cursors.Hand,
+                BackColor = UiStyle.NotchBackground
+            };
+            viewAll.MouseEnter += (s, e) => viewAll.ForeColor = UiStyle.HoverText;
+            viewAll.MouseLeave += (s, e) => viewAll.ForeColor = UiStyle.Accent;
+            if (_onViewAll != null)
+                viewAll.Click += (s, e) => _onViewAll();
+            this.Controls.Add(viewAll);
+            _expandedControls.Add(viewAll);
+
+            string hintText = "hover to keep open · auto-dismiss";
+            int hintWidth = TextRenderer.MeasureText(hintText, AppFonts.Caption).Width;
+            var hint = new Label
+            {
+                Text = hintText,
+                Font = AppFonts.Caption,
+                ForeColor = UiStyle.TextSecondary,
+                Location = new Point(ContentX + ContentWidth - 4 - hintWidth, y + 5),
+                Size = new Size(hintWidth, 14),
+                TextAlign = ContentAlignment.MiddleRight,
+                BackColor = UiStyle.NotchBackground
+            };
+            this.Controls.Add(hint);
+            _expandedControls.Add(hint);
+        }
+
+        private static string CollapseWhitespace(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            return string.Join(" ",
+                text.Split(new[] { '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(line => line.Trim()));
         }
 
         private Panel CreateCard(Rectangle bounds)
@@ -488,42 +636,6 @@ namespace ActivityTracker.UI
             return card;
         }
 
-        private void AddCardHeader(Panel card, string text)
-        {
-            var header = new Label
-            {
-                Text = text,
-                Font = AppFonts.Body,
-                Location = new Point(CardPadding, 8),
-                Size = new Size(card.Width - CardPadding * 2, 20),
-                TextAlign = ContentAlignment.MiddleLeft,
-                BackColor = UiStyle.CardBackground,
-                ForeColor = UiStyle.TextSecondary
-            };
-            card.Controls.Add(header);
-        }
-
-        private Label CreateCardLabel(string text, Point location, Size size, float fontSize)
-        {
-            return new Label
-            {
-                Text = text,
-                Font = AppFonts.Body,
-                ForeColor = UiStyle.TextPrimary,
-                Location = location,
-                Size = size,
-                TextAlign = ContentAlignment.MiddleLeft,
-                AutoEllipsis = true,
-                BackColor = UiStyle.CardBackground
-            };
-        }
-
-        private static string Truncate(string text, int maxChars)
-        {
-            if (string.IsNullOrEmpty(text) || text.Length <= maxChars) return text;
-            return text.Substring(0, maxChars - 1) + "…";
-        }
-
         private void CopyToClipboard(string text, Label sourceLabel)
         {
             try
@@ -531,7 +643,7 @@ namespace ActivityTracker.UI
                 Clipboard.SetText(text);
 
                 var originalText = sourceLabel.Text;
-                sourceLabel.Text = "Copied to clipboard!";
+                sourceLabel.Text = "Copied ✓";
 
                 var revertTimer = new Timer { Interval = 900 };
                 revertTimer.Tick += (s, e) =>
@@ -556,7 +668,7 @@ namespace ActivityTracker.UI
             this.Height = _expandedHeight;
             this.Left = _workArea.Left + (_workArea.Width - this.Width) / 2;
             this.Top = _restTop;
-            UiStyle.ApplyNotchContainerRegion(this, NotchTopInset, NotchTopCurveDepth, MaxExpandedRadius);
+            UiStyle.ApplyWideNotchRegion(this, NotchTopInset, NotchTopCurveDepth, BottomRadius);
         }
 
         // The complete notch is rendered at its final size. Only its vertical

@@ -295,6 +295,79 @@ namespace ActivityTracker.UI
         }
 
         /// <summary>
+        /// Notch silhouette with an asymmetric top-corner scoop: the concave
+        /// corners are quarter-ellipses <paramref name="cornerWidth"/> wide and
+        /// <paramref name="cornerHeight"/> deep, so the curve sweeps wider
+        /// horizontally than it drops — the classic notch look. Bottom corners
+        /// stay symmetric at <paramref name="bottomRadius"/>. When all three
+        /// values are equal this produces the same shape as
+        /// <see cref="ApplyNotchContainerRegion"/>.
+        /// </summary>
+        public static void ApplyWideNotchRegion(
+            Control control,
+            int cornerWidth,
+            int cornerHeight,
+            int bottomRadius)
+        {
+            int w = control.Width;
+            int h = control.Height;
+
+            int rx = Math.Max(1, cornerWidth);
+            int ry = Math.Max(1, cornerHeight);
+            int br = Math.Max(1, Math.Min(bottomRadius, h / 2));
+
+            var path = new GraphicsPath();
+            path.StartFigure();
+
+            // Top edge — flush with the screen edge.
+            path.AddLine(0, 0, w, 0);
+
+            // Top-right concave quarter-ellipse: from the top edge curving
+            // inward-down to the right side.
+            path.AddBezier(
+                w, 0,
+                w - rx * 0.5523f, 0,
+                w - rx, ry * 0.4477f,
+                w - rx, ry);
+
+            // Right side down to the bottom-right corner.
+            path.AddLine(w - rx, ry, w - rx, h - br);
+
+            // Bottom-right rounded corner (radius br, centered br in from the
+            // side and bottom edges).
+            path.AddArc(
+                new Rectangle(w - rx - br * 2, h - br * 2, br * 2, br * 2),
+                0, 90);
+
+            // Bottom edge.
+            path.AddLine(w - rx - br, h, rx + br, h);
+
+            // Bottom-left rounded corner.
+            path.AddArc(
+                new Rectangle(rx, h - br * 2, br * 2, br * 2),
+                90, 90);
+
+            // Left side back up to the top-left curve.
+            path.AddLine(rx, h - br, rx, ry);
+
+            // Top-left concave quarter-ellipse, mirrored.
+            path.AddBezier(
+                rx, ry,
+                rx, ry * 0.4477f,
+                rx * 0.5523f, 0,
+                0, 0);
+
+            path.CloseFigure();
+
+            var oldRegion = control.Region;
+
+            control.Region = new Region(path);
+
+            oldRegion?.Dispose();
+            path.Dispose();
+        }
+
+        /// <summary>
         /// Shape for a small inner notch/header: top edge flush with its
         /// parent and only its bottom corners rounded.
         /// </summary>

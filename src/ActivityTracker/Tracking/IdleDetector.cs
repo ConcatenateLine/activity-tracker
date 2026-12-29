@@ -13,6 +13,7 @@ namespace ActivityTracker.Tracking
         private readonly SQLiteDatabase _database;
         private Timer? _timer;
         private bool _wasIdle = false;
+        private DateTime _idleStartedAt = DateTime.MinValue;
         private const int PollIntervalMs = 3000; // 3 seconds
         private readonly AppSettings _settings;
 
@@ -55,6 +56,7 @@ namespace ActivityTracker.Tracking
                 if (isIdleNow && !_wasIdle)
                 {
                     _wasIdle = true;
+                    _idleStartedAt = DateTime.Now;
                 }
                 else if (!isIdleNow && _wasIdle)
                 {
@@ -74,30 +76,30 @@ namespace ActivityTracker.Tracking
         {
             try
             {
-                var recentWork = _database.GetRecentAppActivity(3)
+                var recentWork = _database.GetRecentAppActivity(4)
                     .Select(a => new ActivityTracker.UI.ResumeNotification.ActivityItem(
                         $"{a.AppName} - {Migration.UnprotectTitle(a.TitleEncrypted)}",
                         a.Timestamp, ActivityTracker.UI.ResumeNotification.ActivityKind.Work))
                     .ToList();
 
-                var recentNotes = _database.GetRecentNotes(5)
+                var recentNotes = _database.GetRecentNotes(4)
                     .Select(n => new ActivityTracker.UI.ResumeNotification.ActivityItem(
                         n.Text, n.Timestamp, ActivityTracker.UI.ResumeNotification.ActivityKind.Note))
                     .ToList();
 
-                var recentCopies = _database.GetRecentCopyActions(3)
+                var recentCopies = _database.GetRecentCopyActions(4)
                     .Select(c => new ActivityTracker.UI.ResumeNotification.ActivityItem(
                         c.Text, c.Timestamp, ActivityTracker.UI.ResumeNotification.ActivityKind.Copy))
                     .ToList();
 
-                // Nothing to show at all - don't pop up a near-empty pill
-                // that just expands into a mostly blank card.
-                if (recentWork.Count == 0 && recentNotes.Count == 0 && recentCopies.Count == 0)
-                {
-                    return;
-                }
+                int awayMinutes = _idleStartedAt == DateTime.MinValue
+                    ? 0
+                    : Math.Max(1, (int)(DateTime.Now - _idleStartedAt).TotalMinutes);
 
-                ActivityTracker.UI.ResumeNotification.ShowSingle(recentWork, recentNotes, recentCopies);
+                ActivityTracker.UI.ResumeNotification.ShowSingle(
+                    recentWork, recentNotes, recentCopies,
+                    $"away {awayMinutes} min",
+                    onViewAll: () => ActivityTracker.UI.ResumeWindow.ShowSingle(_database));
             }
             catch (Exception ex)
             {
