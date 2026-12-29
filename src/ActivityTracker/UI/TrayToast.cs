@@ -27,30 +27,41 @@ namespace ActivityTracker.UI
         private const int ErrorWidth = 300;
         private const int EdgeMargin = 14;
 
+        // A toast must never take activation: if it did, a later ShowDialog()
+        // could pick it as modal owner and closing the toast would close the
+        // dialog (same pattern as ResumeNotification).
+        private const int WS_EX_NOACTIVATE = 0x08000000;
+
         private static TrayToast? _current;
 
         private readonly TrayToastKind _kind;
         private readonly Timer _dismissTimer;
+        private readonly Func<Size, Point>? _placement;
 
+        /// <param name="placement">Optional callback receiving the realized
+        /// toast size and returning its top-left location. When null the toast
+        /// anchors above the taskbar in the bottom-right corner.</param>
         public static void Show(
             TrayToastKind kind,
             string title,
             string body,
-            int durationMs = 1500)
+            int durationMs = 1500,
+            Func<Size, Point>? placement = null)
         {
             if (_current is { IsDisposed: false })
                 _current.Close();
 
-            _current = new TrayToast(kind, title, body, durationMs);
+            _current = new TrayToast(kind, title, body, durationMs, placement);
             _current.Show();
         }
 
         public static void ShowNoteSaved() =>
             Show(TrayToastKind.Success, "Note", "Note saved successfully", 1000);
 
-        private TrayToast(TrayToastKind kind, string title, string body, int durationMs)
+        private TrayToast(TrayToastKind kind, string title, string body, int durationMs, Func<Size, Point>? placement = null)
         {
             _kind = kind;
+            _placement = placement;
             int width = kind == TrayToastKind.Error ? ErrorWidth : InfoWidth;
 
             FormBorderStyle = FormBorderStyle.None;
@@ -161,7 +172,7 @@ namespace ActivityTracker.UI
             Shown += (s, e) =>
             {
                 UiStyle.ApplyRoundedRegion(this, CornerRadius);
-                PlaceAboveTaskbar();
+                Location = _placement?.Invoke(Size) ?? TaskbarPosition();
             };
             Click += (s, e) => Close();
             UiStyle.CloseOnEscape(this, Close);
@@ -189,6 +200,7 @@ namespace ActivityTracker.UI
                 const int CS_DROPSHADOW = 0x00020000;
                 var cp = base.CreateParams;
                 cp.ClassStyle |= CS_DROPSHADOW;
+                cp.ExStyle |= WS_EX_NOACTIVATE;
                 return cp;
             }
         }
@@ -212,11 +224,11 @@ namespace ActivityTracker.UI
             }
         }
 
-        private void PlaceAboveTaskbar()
+        private Point TaskbarPosition()
         {
             var screen = Screen.FromPoint(Cursor.Position);
             var area = screen.WorkingArea;
-            Location = new Point(
+            return new Point(
                 area.Right - Width - EdgeMargin,
                 area.Bottom - Height - EdgeMargin);
         }

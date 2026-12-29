@@ -242,8 +242,24 @@ namespace ActivityTracker
         {
             if (id == 100) // Leader key pressed
             {
+                // Repeat presses reuse the open overlay instead of stacking
+                // forms. A closing overlay still counts as "open" — spawning
+                // a replacement mid-slide-out would leave a ghost overlay
+                // listening for keys (and re-routing actions).
+                if (_overlay is { IsDisposed: false })
+                {
+                    if (!_overlay.IsClosing)
+                    {
+                        _overlay.Activate();
+                        _overlay.BringToFront();
+                    }
+                    return;
+                }
+
                 _overlay = new HotkeyOverlay();
                 _overlay.SecondaryKeyPressed += HandleSecondaryKey;
+                _overlay.Cancelled += HandleOverlayCancelled;
+                _overlay.FormClosed += OnOverlayClosed;
                 _overlay.Show();
 
                 // Enter listening mode
@@ -251,13 +267,30 @@ namespace ActivityTracker
             }
         }
 
+        private void HandleOverlayCancelled()
+        {
+            _listeningMode = false;
+            _overlay?.CloseWithFade();
+        }
+
+        private void OnOverlayClosed(object? sender, FormClosedEventArgs e)
+        {
+            // Covers every exit path — valid key, Esc, timeout — so
+            // _listeningMode never goes stale.
+            _listeningMode = false;
+            if (sender is HotkeyOverlay closed && ReferenceEquals(_overlay, closed))
+                _overlay = null;
+        }
+
         private void HandleSecondaryKey(Keys key)
         {
             if (!_listeningMode) return;
             _listeningMode = false;
 
+            // Keep _overlay referenced until FormClosed: the slide-out takes
+            // ~260ms, and clearing it here would let a hotkey repeat spawn a
+            // second overlay that steals focus and re-routes keys.
             var overlay = _overlay;
-            _overlay = null;
 
             overlay?.CloseWithFade(() =>
             {

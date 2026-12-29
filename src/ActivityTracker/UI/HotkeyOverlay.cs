@@ -16,9 +16,12 @@ namespace ActivityTracker.UI
             
         private System.Windows.Forms.Timer? _fadeTimer;
         private System.Windows.Forms.Timer? _timeoutTimer;
+        private System.Windows.Forms.Timer? _invalidTimer;
 
         private bool _isClosing = false;
         private bool _isSlidingOut = false;
+        private int _selectedIndex = -1;
+        private bool _invalidFlash = false;
 
         private int _restLeft;
         private int _restTop;
@@ -27,22 +30,30 @@ namespace ActivityTracker.UI
 
         public event Action<Keys>? SecondaryKeyPressed;
 
+        /// <summary>Raised when Escape cancels the overlay without routing.</summary>
+        public event Action? Cancelled;
+
+        /// <summary>True while the overlay is sliding out / closing — hotkey
+        /// presses during this window must not spawn a replacement overlay.</summary>
+        public bool IsClosing => _isClosing || _isSlidingOut;
+
         private const int OverlayWidth = 520;
         private const int OverlayHeight = 40;
         private const int CornerRadius = 14;
         private const int ScreenMargin = 0;
         private const int ItemGap = 0;
 
-        // Slice definitions: short key label, description, and the compass
-        // angle it's centered on (GDI+ convention: 0=east, 90=south,
-        // 180=west, 270=north, measured clockwise).
-        private readonly (string Short, string Description, float CenterAngle)[] _options =
+        // Segment definitions matching the design frame: short key label,
+        // description, and whether a route toast is shown. The toast is skipped
+        // where the destination is its own confirmation (modal dialog, notch
+        // window) or where the app exits immediately.
+        private readonly (string Short, string Description, bool RouteToast, bool Danger)[] _options =
         {
-            ("N", "Add Note",       270f), // top
-            ("A", "Last Activity",    0f), // right
-            ("T", "Tasks",           90f), // bottom
-            ("L", "Log Folder",     135f), // bottom-left
-            ("X", "Exit",           180f), // left
+            ("N", "Add Note",      false, false), // modal dialog is its own confirmation
+            ("A", "Last Activity", true,  false),
+            ("T", "Tasks",         false, false), // notch window is its own confirmation
+            ("L", "Log Folder",    true,  false),
+            ("X", "Exit",          false, true),  // app exits immediately — red indicator
         };
 
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
@@ -58,9 +69,9 @@ namespace ActivityTracker.UI
 
         private System.Diagnostics.Stopwatch? _animStopwatch;
 
-                // Shared fonts (never disposed on purpose: they live as long as the app)
-        private static readonly Font shortFont  = AppFonts.Get(11.5f, FontStyle.Bold);
-        private static readonly Font descFont   = AppFonts.Get(9f, FontStyle.Italic);
+        // Shared fonts (never disposed on purpose: they live as long as the app)
+        private static readonly Font shortFont  = AppFonts.Get(11f, FontStyle.Bold);
+        private static readonly Font descFont   = AppFonts.Get(8.5f, FontStyle.Italic);
 
         protected override CreateParams CreateParams
         {
@@ -79,7 +90,7 @@ namespace ActivityTracker.UI
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.Manual;
             this.TopMost = true;
-            this.BackColor = UiStyle.Background;
+            this.BackColor = UiStyle.CardBackground;
             this.Opacity = 1;
             this.Width = OverlayWidth;
             this.Height = OverlayHeight;
@@ -94,9 +105,10 @@ namespace ActivityTracker.UI
 
             this.Resize += (s, e) => ApplyRoundedRegion();
 
-            // Interaction is unchanged from before: keyboard only.
+            // Interaction is keyboard-only: N/A/T/L/X route, Esc cancels,
+            // modified combos and everything else are ignored (with feedback).
             this.KeyPreview = true;
-            this.KeyDown += (s, e) => SecondaryKeyPressed?.Invoke(e.KeyCode);
+            this.KeyDown += (s, e) => HandleKeyDown(e);
 
             this.Paint += OnPaint;
 
@@ -119,6 +131,10 @@ namespace ActivityTracker.UI
                 _timeoutTimer?.Dispose();
                 _timeoutTimer = null;
 
+                _invalidTimer?.Stop();
+                _invalidTimer?.Dispose();
+                _invalidTimer = null;
+
                 _slideTimer?.Stop();
                 _slideTimer?.Dispose();
                 _slideTimer = null;
@@ -132,6 +148,9 @@ namespace ActivityTracker.UI
         {
             if (InvokeRequired) { BeginInvoke(OnThemeChanged); return; }
             UiStyle.RetintTree(this);
+            // RetintTree resets Form.BackColor to Background — the bar is a
+            // card surface per the design frame, so restore it.
+            BackColor = UiStyle.CardBackground;
             // plus any window-specific re-tinting: selected tab button colors,
             // the Paint-based border colors on cards/textboxes, etc.
         }
@@ -167,14 +186,50 @@ namespace ActivityTracker.UI
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            using var dividerPen = new Pen(UiStyle.Border, 1f);
+            float itemWidth = (Width - 2f) / _options.Length;
+
+            // Selected segment gets the accent fill first so text and
+            // dividers draw on top of it. Exit uses the danger red instead,
+            // matching the routing-loop spec.
+            if (_selectedIndex >= 0)
+            {
+                using var fill = new SolidBrush(
+                    _options[_selectedIndex].Danger ? UiStyle.PriorityCritical : UiStyle.Accent);
+                g.FillRectangle(fill,
+                    _selectedIndex * itemWidth, 1f, itemWidth + 1f, Height - 2f);
+            }
+
+            using var dividerPen = new Pen(UiStyle.Divider, 1f);
             using var textBrush = new SolidBrush(UiStyle.TextPrimary);
+            using var selectedBrush = new SolidBrush(UiStyle.Background);
             using var format = new StringFormat
             {
                 Alignment = StringAlignment.Center,
                 LineAlignment = StringAlignment.Center
             };
 
+            for (int i = 0; i < _options.Length; i++)
+            {
+                var option = _options[i];
+                float x = i * itemWidth;
+                // On the accent fill text flips to Background; on the danger
+                // red it stays TextPrimary, matching the spec's
+                // --color-text on --color-priority-critical badge.
+                var brush = i != _selectedIndex || option.Danger ? textBrush : selectedBrush;
+
+                // Full-height cell dividers, matching the design's border-right.
+                if (i > 0)
+                    g.DrawLine(dividerPen, x + 0.5f, 0, x + 0.5f, Height);
+
+                g.DrawString(option.Description, descFont, brush,
+                    new RectangleF(x + 6, 6, itemWidth - 12, 15), format);
+                g.DrawString(option.Short, shortFont, brush,
+                    new RectangleF(x + 4, 20, itemWidth - 8, 15), format);
+            }
+
+            // Rounded-top / square-bottom outline — amber while an invalid
+            // keypress is flashing. The window Region already clips the fill
+            // and dividers to this silhouette.
             var outer = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
             using var path = new GraphicsPath();
             float d = CornerRadius * 2f;
@@ -185,20 +240,9 @@ namespace ActivityTracker.UI
             path.AddLine(outer.Left, outer.Bottom, outer.Left, outer.Top + CornerRadius);
             path.CloseFigure();
 
-            float itemWidth = (Width - 2f) / _options.Length;
-            for (int i = 0; i < _options.Length; i++)
-            {
-                var option = _options[i];
-                float x = i * itemWidth;
-
-                if (i > 0)
-                    g.DrawLine(dividerPen, x, 10, x, Height - 10);
-
-                g.DrawString(option.Description, descFont, textBrush,
-                    new RectangleF(x + 6, 6, itemWidth - 12, 15), format);
-                g.DrawString(option.Short, shortFont, textBrush,
-                    new RectangleF(x + 4, 20, itemWidth - 8, 15), format);
-            }
+            using var borderPen = new Pen(
+                _invalidFlash ? UiStyle.PriorityHigh : UiStyle.Border, 1f);
+            g.DrawPath(borderPen, path);
         }
 
 
@@ -267,7 +311,7 @@ namespace ActivityTracker.UI
             {
                 TopMost = true;
                 BringToFront();
-                StartTimeout();
+                RestartTimeout();
             });
         }
 
@@ -290,8 +334,125 @@ namespace ActivityTracker.UI
             });
         }
 
-        private void StartTimeout()
+        /// <summary>
+        /// Key guard per the design spec: only the five route keys fire
+        /// SecondaryKeyPressed, Escape raises Cancelled, modified combos are
+        /// left alone, and any other key flashes the amber border + hint toast
+        /// while the overlay stays open.
+        /// </summary>
+        private void HandleKeyDown(KeyEventArgs e)
         {
+            if (_isClosing || _isSlidingOut || _selectedIndex >= 0) return;
+
+            // Ctrl/Alt/Shift combos belong to the focused app — never route.
+            if (e.Control || e.Alt || e.Shift) return;
+
+            if (e.KeyCode == Keys.Escape)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                Cancelled?.Invoke();
+                return;
+            }
+
+            int index = FindOptionIndex(e.KeyCode);
+            if (index >= 0)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                _selectedIndex = index;
+                Invalidate();
+                if (_options[index].RouteToast)
+                    ShowRouteToast(_options[index].Description);
+                SecondaryKeyPressed?.Invoke(e.KeyCode);
+                return;
+            }
+
+            // Rejected keys are still "handled" — they must not leak through
+            // to whatever window gets focus after the overlay closes.
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            FlashInvalid(e.KeyCode);
+        }
+
+        private int FindOptionIndex(Keys key)
+        {
+            string label = KeyLabel(key);
+            for (int i = 0; i < _options.Length; i++)
+            {
+                if (string.Equals(_options[i].Short, label, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+            return -1;
+        }
+
+        /// <summary>Printable ASCII keys show as their character; the rest use the Keys name.</summary>
+        private static string KeyLabel(Keys key)
+        {
+            int code = (int)key;
+            return code is >= 0x20 and <= 0x7E
+                ? char.ToString((char)code)
+                : key.ToString();
+        }
+
+        private void FlashInvalid(Keys key)
+        {
+            _invalidFlash = true;
+            Invalidate();
+
+            _invalidTimer?.Stop();
+            _invalidTimer?.Dispose();
+            _invalidTimer = new Timer { Interval = 1600 };
+            _invalidTimer.Tick += (s, e) =>
+            {
+                _invalidTimer?.Stop();
+                _invalidFlash = false;
+                Invalidate();
+            };
+            _invalidTimer.Start();
+
+            // An invalid key shouldn't cost the user their remaining time.
+            RestartTimeout();
+
+            TrayToast.Show(
+                TrayToastKind.Error,
+                "Hotkey",
+                $"{KeyLabel(key)} pressed — not a command · N A T L X to choose · Esc to cancel",
+                placement: HintToastPlacement);
+        }
+
+        /// <summary>"Opening {Action}…" toast floated just above the bar.</summary>
+        private void ShowRouteToast(string description)
+        {
+            TrayToast.Show(
+                TrayToastKind.Info,
+                $"Opening {description}…",
+                "",
+                placement: RouteToastPlacement);
+        }
+
+        private Point RouteToastPlacement(Size size)
+        {
+            var workArea = Screen.PrimaryScreen.WorkingArea;
+            return new Point(
+                workArea.Right - size.Width - 14,
+                workArea.Bottom - OverlayHeight - size.Height - 8);
+        }
+
+        /// <summary>Hint pill centered under the bar, tucked over the taskbar edge.</summary>
+        private Point HintToastPlacement(Size size)
+        {
+            var workArea = Screen.PrimaryScreen.WorkingArea;
+            return new Point(
+                _restLeft + (OverlayWidth - size.Width) / 2,
+                workArea.Bottom + 4);
+        }
+
+        private void RestartTimeout()
+        {
+            _timeoutTimer?.Stop();
+            _timeoutTimer?.Dispose();
+
             _timeoutTimer = new Timer { Interval = 5000 }; // 5 seconds
             _timeoutTimer.Tick += (s, e) =>
             {
