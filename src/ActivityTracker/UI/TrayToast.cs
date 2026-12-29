@@ -2,6 +2,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
@@ -31,6 +32,23 @@ namespace ActivityTracker.UI
         // could pick it as modal owner and closing the toast would close the
         // dialog (same pattern as ResumeNotification).
         private const int WS_EX_NOACTIVATE = 0x08000000;
+
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWCP_ROUND = 2;
+
+        private static readonly bool IsWin11 =
+            OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(
+            IntPtr hwnd, int attr, ref int value, int size);
+
+        private static void ApplyDwmStyle(IntPtr hwnd)
+        {
+            if (!IsWin11) return;
+            int round = DWMWCP_ROUND;
+            DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+        }
 
         private static TrayToast? _current;
 
@@ -90,7 +108,7 @@ namespace ActivityTracker.UI
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, kind == TrayToastKind.Error ? 34 : 44));
             content.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-            var badge = new Label
+            var badge = new BadgeLabel(kind == TrayToastKind.Error ? 15 : 8)
             {
                 AutoSize = false,
                 Size = kind == TrayToastKind.Error ? new Size(28, 28) : new Size(36, 36),
@@ -99,8 +117,6 @@ namespace ActivityTracker.UI
                 Text = kind == TrayToastKind.Error ? "!" : kind == TrayToastKind.Success ? "✓" : "AT",
                 Margin = new Padding(0, 1, 0, 0)
             };
-            UiStyle.ApplyRoundedRegion(badge, kind == TrayToastKind.Error ? 15 : 8);
-
             content.Controls.Add(badge, 0, 0);
 
             var textColumn = new FlowLayoutPanel
@@ -162,16 +178,23 @@ namespace ActivityTracker.UI
                     _ => UiStyle.Accent
                 };
                 badge.ForeColor = UiStyle.Background;
+                if (IsHandleCreated)
+                    ApplyDwmStyle(Handle);
                 Invalidate();
             }
 
             UiStyle.ThemeChanged += ApplyTheme;
             ApplyTheme();
 
-            Resize += (s, e) => UiStyle.ApplyRoundedRegion(this, CornerRadius);
+            Resize += (s, e) =>
+            {
+                if (!IsWin11)
+                    UiStyle.ApplyRoundedRegion(this, CornerRadius);
+            };
             Shown += (s, e) =>
             {
-                UiStyle.ApplyRoundedRegion(this, CornerRadius);
+                if (!IsWin11)
+                    UiStyle.ApplyRoundedRegion(this, CornerRadius);
                 Location = _placement?.Invoke(Size) ?? TaskbarPosition();
             };
             Click += (s, e) => Close();
@@ -192,6 +215,12 @@ namespace ActivityTracker.UI
         }
 
         protected override bool ShowWithoutActivation => true;
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ApplyDwmStyle(Handle);
+        }
 
         protected override CreateParams CreateParams
         {
@@ -231,6 +260,36 @@ namespace ActivityTracker.UI
             return new Point(
                 area.Right - Width - EdgeMargin,
                 area.Bottom - Height - EdgeMargin);
+        }
+
+        /// <summary>
+        /// Owner-drawn badge: a Region clip can't anti-alias, so the rounded
+        /// fill is painted directly with smoothing instead.
+        /// </summary>
+        private sealed class BadgeLabel : Label
+        {
+            private readonly int _radius;
+
+            public BadgeLabel(int radius) => _radius = radius;
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(UiStyle.CardBackground);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+
+                var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+                using var path = UiStyle.RoundedRectPath(bounds, _radius);
+                using var brush = new SolidBrush(BackColor);
+                e.Graphics.FillPath(brush, path);
+
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    Text,
+                    Font,
+                    ClientRectangle,
+                    ForeColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
         }
     }
 }
