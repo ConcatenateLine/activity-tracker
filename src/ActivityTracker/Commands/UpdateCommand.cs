@@ -8,7 +8,7 @@ namespace ActivityTracker.Commands
     [CommandAlias("EDIT")]
     [CommandAlias("MODIFY")]
     [Parameter("shortkey", ParameterType.Required, "Task short key (e.g., TMA12)")]
-    [Parameter("field", ParameterType.Required, "Field to update (status, priority, title, project, context, due, description)")]
+    [Parameter("field", ParameterType.Required, "Field to update (status, priority, title, project, context, due, start, description)")]
     [Parameter("value", ParameterType.Required, "New value")]
     [Example("/UPDATE TMA12 status Completed")]
     [Example("/UPDATE TMA12 priority High")]
@@ -60,8 +60,15 @@ namespace ActivityTracker.Commands
                     Database.UpdateTodo(shortKey, dueDate: dueDate);
                     break;
                 }
+                case "start":
+                {
+                    if (!DueDateParser.TryParse(value, out var startDate))
+                    { context.AddError($"Invalid date '{value}'. Use e.g. 2026-12-31, +1d, +1w, +0.5h"); return; }
+                    Database.UpdateTodo(shortKey, startDate: startDate);
+                    break;
+                }
                 default:
-                    context.AddError($"Unknown field: {field}. Valid fields: status, priority, title, project, context, due, description");
+                    context.AddError($"Unknown field: {field}. Valid fields: status, priority, title, project, context, due, start, description");
                     return;
             }
 

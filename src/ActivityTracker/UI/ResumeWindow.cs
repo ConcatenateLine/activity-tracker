@@ -152,13 +152,17 @@ namespace ActivityTracker.UI
             };
             _tabs[TabKind.Log].Surface.BindFilters(logFilters);
 
+            var projectsFilters = new ProjectsFilterPanel();
+
             _tabs[TabKind.Projects] = new TabSpec
             {
                 Kind = TabKind.Projects,
                 Title = "Projects",
                 IconFile = "FolderIcon.png",
-                Surface = new PlaceholderSurface("Projects")
+                Surface = new ProjectsSurface(_database),
+                Filters = projectsFilters
             };
+            _tabs[TabKind.Projects].Surface.BindFilters(projectsFilters);
         }
 
         private void OnThemeChanged()

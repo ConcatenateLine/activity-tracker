@@ -36,6 +36,12 @@ namespace ActivityTracker.UI.Resume
         /// <summary>Optional label color override (e.g. topic chips).</summary>
         public Color? AccentText { get; set; }
 
+        /// <summary>Optional selected-state fill override (e.g. status chips).</summary>
+        public Color? SelectedFill { get; set; }
+
+        /// <summary>Optional selected-state text color override.</summary>
+        public Color? SelectedText { get; set; }
+
         public string ChipText => _text;
 
         public event Action<ChipButton>? Clicked;
@@ -83,8 +89,8 @@ namespace ActivityTracker.UI.Resume
 
             if (_isSelected)
             {
-                fill = UiStyle.Accent;
-                textColor = UiStyle.Background;
+                fill = SelectedFill ?? UiStyle.Accent;
+                textColor = SelectedText ?? UiStyle.Background;
                 font = AppFonts.Get(8.5f, FontStyle.Bold);
             }
             else

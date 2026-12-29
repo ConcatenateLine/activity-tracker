@@ -65,7 +65,8 @@ namespace ActivityTracker.Database
                         CreatedDate DATETIME NOT NULL,
                         DueDate DATETIME,
                         CompletedDate DATETIME,
-                        Description TEXT
+                        Description TEXT,
+                        StartDate DATETIME
                     );
 
                     CREATE TABLE TodoNotes (
@@ -109,6 +110,28 @@ namespace ActivityTracker.Database
             EnsureNotesSourceColumn();
             // Migration: CommandLog table (Tasks-window command transcript).
             EnsureCommandLogTableExists();
+            // Migration: Todos.StartDate column (Gantt start→due bars).
+            EnsureTodosStartDateColumn();
+        }
+
+        private void EnsureTodosStartDateColumn()
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var check = connection.CreateCommand();
+            check.CommandText = "PRAGMA table_info(Todos)";
+            using var reader = check.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), "StartDate", StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+            reader.Close();
+
+            using var alter = connection.CreateCommand();
+            alter.CommandText = "ALTER TABLE Todos ADD COLUMN StartDate DATETIME";
+            alter.ExecuteNonQuery();
         }
 
         private void EnsureCommandLogTableExists()
@@ -526,15 +549,15 @@ namespace ActivityTracker.Database
 
         public void AddTodo(string shortKey, string title, string status, string priority,
             string? project, string? context, DateTime createdDate, DateTime? dueDate,
-            DateTime? completedDate, string? description)
+            DateTime? completedDate, string? description, DateTime? startDate = null)
         {
             using var connection = new SqliteConnection($"Data Source={_dbPath}");
             connection.Open();
 
             using var command = connection.CreateCommand();
             command.CommandText = @"
-                INSERT INTO Todos (ShortKey, Title, Status, Priority, Project, Context, CreatedDate, DueDate, CompletedDate, Description)
-                VALUES (@shortKey, @title, @status, @priority, @project, @context, @createdDate, @dueDate, @completedDate, @description)
+                INSERT INTO Todos (ShortKey, Title, Status, Priority, Project, Context, CreatedDate, DueDate, CompletedDate, Description, StartDate)
+                VALUES (@shortKey, @title, @status, @priority, @project, @context, @createdDate, @dueDate, @completedDate, @description, @startDate)
             ";
             command.Parameters.AddWithValue("@shortKey", shortKey);
             command.Parameters.AddWithValue("@title", title);
@@ -546,6 +569,7 @@ namespace ActivityTracker.Database
             command.Parameters.AddWithValue("@dueDate", dueDate?.ToString("yyyy-MM-dd HH:mm:ss") ?? (object)DBNull.Value);
             command.Parameters.AddWithValue("@completedDate", completedDate?.ToString("yyyy-MM-dd HH:mm:ss") ?? (object)DBNull.Value);
             command.Parameters.AddWithValue("@description", description ?? (object)DBNull.Value);
+            command.Parameters.AddWithValue("@startDate", startDate?.ToString("yyyy-MM-dd HH:mm:ss") ?? (object)DBNull.Value);
             command.ExecuteNonQuery();
         }
 
@@ -568,7 +592,7 @@ namespace ActivityTracker.Database
 
             using var command = connection.CreateCommand();
             command.CommandText = $@"
-                SELECT Id, ShortKey, Title, Status, Priority, Project, Context, CreatedDate, DueDate, CompletedDate, Description
+                SELECT Id, ShortKey, Title, Status, Priority, Project, Context, CreatedDate, DueDate, CompletedDate, Description, StartDate
                 FROM Todos
                 {whereClause}
                 ORDER BY CreatedDate DESC
@@ -598,7 +622,8 @@ namespace ActivityTracker.Database
                     CreatedDate = DateTime.Parse(reader.GetString(7)),
                     DueDate = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8)),
                     CompletedDate = reader.IsDBNull(9) ? null : DateTime.Parse(reader.GetString(9)),
-                    Description = reader.IsDBNull(10) ? null : reader.GetString(10)
+                    Description = reader.IsDBNull(10) ? null : reader.GetString(10),
+                    StartDate = reader.IsDBNull(11) ? null : DateTime.Parse(reader.GetString(11))
                 });
             }
 
@@ -612,7 +637,7 @@ namespace ActivityTracker.Database
 
             using var command = connection.CreateCommand();
             command.CommandText = @"
-                SELECT Id, ShortKey, Title, Status, Priority, Project, Context, CreatedDate, DueDate, CompletedDate, Description
+                SELECT Id, ShortKey, Title, Status, Priority, Project, Context, CreatedDate, DueDate, CompletedDate, Description, StartDate
                 FROM Todos
                 WHERE ShortKey = @shortKey COLLATE NOCASE
             ";
@@ -633,7 +658,8 @@ namespace ActivityTracker.Database
                     CreatedDate = DateTime.Parse(reader.GetString(7)),
                     DueDate = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8)),
                     CompletedDate = reader.IsDBNull(9) ? null : DateTime.Parse(reader.GetString(9)),
-                    Description = reader.IsDBNull(10) ? null : reader.GetString(10)
+                    Description = reader.IsDBNull(10) ? null : reader.GetString(10),
+                    StartDate = reader.IsDBNull(11) ? null : DateTime.Parse(reader.GetString(11))
                 };
             }
 
@@ -642,7 +668,8 @@ namespace ActivityTracker.Database
 
         public void UpdateTodo(string shortKey, string? title = null, string? status = null, 
             string? priority = null, string? project = null, string? context = null, 
-            DateTime? dueDate = null, DateTime? completedDate = null, string? description = null)
+            DateTime? dueDate = null, DateTime? completedDate = null, string? description = null,
+            DateTime? startDate = null)
         {
             using var connection = new SqliteConnection($"Data Source={_dbPath}");
             connection.Open();
@@ -703,6 +730,11 @@ namespace ActivityTracker.Database
             {
                 updates.Add("Description = @description");
                 parameters.Add(new SqliteParameter("@description", description ?? (object)DBNull.Value));
+            }
+            if (startDate != null)
+            {
+                updates.Add("StartDate = @startDate");
+                parameters.Add(new SqliteParameter("@startDate", startDate?.ToString("yyyy-MM-dd HH:mm:ss") ?? (object)DBNull.Value));
             }
 
             if (updates.Count == 0) return;
@@ -855,6 +887,8 @@ namespace ActivityTracker.Database
         public DateTime? DueDate { get; set; }
         public DateTime? CompletedDate { get; set; }
         public string? Description { get; set; }
+        /// <summary>Planned start for Gantt bars; null falls back to CreatedDate.</summary>
+        public DateTime? StartDate { get; set; }
     }
 
     public class TodoNote
