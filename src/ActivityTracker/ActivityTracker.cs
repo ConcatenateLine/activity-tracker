@@ -238,9 +238,19 @@ namespace ActivityTracker
         {
             _hotkeyWindow = new HotkeyWindow(OnHotkeyPressed);
 
-            // Leader key: Ctrl+Shift+Space
-            HotkeyManager.RegisterHotKey(_hotkeyWindow.Handle, 100,
+            // Leader key: Ctrl+Shift+Space. A conflict (another app owns the
+            // chord) must surface — the spec's error balloon — instead of
+            // silently leaving the overlay dead.
+            bool registered = HotkeyManager.RegisterHotKey(_hotkeyWindow.Handle, 100,
                 HotkeyManager.MOD_CONTROL | HotkeyManager.MOD_SHIFT, (uint)Keys.Space);
+            if (!registered)
+            {
+                TrayToast.Show(
+                    TrayToastKind.Error,
+                    "Hotkey unavailable",
+                    "Ctrl+Shift+Space is already used by another app. The command overlay is disabled.",
+                    5000);
+            }
         }
 
         private void OnHotkeyPressed(int id)
