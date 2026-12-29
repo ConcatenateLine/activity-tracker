@@ -11,6 +11,9 @@ namespace ActivityTracker
     {
         public int IdleThresholdMinutes { get; set; } = 3;
         public bool StartWithWindows { get; set; } = false;
+        public bool TrackClipboard { get; set; } = true;
+
+        public static string DataDirectory => SettingsDirectory;
 
         private static string SettingsDirectory => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

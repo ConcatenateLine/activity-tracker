@@ -163,6 +163,7 @@ namespace ActivityTracker
             try
             {
                 _clipboardTracker = new ClipboardTracker(_database);
+                _clipboardTracker.Enabled = _settings.TrackClipboard;
             }
             catch (Exception)
             {
@@ -187,6 +188,8 @@ namespace ActivityTracker
             {
                 // IdleDetector reads the shared settings object on every poll, so the
                 // new threshold takes effect without restarting the application.
+                if (_clipboardTracker != null)
+                    _clipboardTracker.Enabled = _settings.TrackClipboard;
                 TrayToast.Show(TrayToastKind.Info, "Activity Tracker", "Settings saved.", 1500);
             }
         }

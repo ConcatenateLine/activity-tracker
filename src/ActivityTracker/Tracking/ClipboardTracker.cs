@@ -17,6 +17,9 @@ namespace ActivityTracker.Tracking
         private int _debugMessageCount = 0;
         private readonly string _logFilePath;
 
+        /// <summary>Settings toggle — when false, clipboard changes are ignored.</summary>
+        public bool Enabled { get; set; } = true;
+
         public ClipboardTracker(SQLiteDatabase database)
         {
             _database = database ?? throw new ArgumentNullException(nameof(database));
@@ -70,6 +73,12 @@ namespace ActivityTracker.Tracking
         {
             if (m.Msg == WM_CLIPBOARDUPDATE)
             {
+                if (!Enabled)
+                {
+                    base.WndProc(ref m);
+                    return;
+                }
+
                 _debugMessageCount++;
                 Log($"WM_CLIPBOARDUPDATE received (#{_debugMessageCount})");
                 
