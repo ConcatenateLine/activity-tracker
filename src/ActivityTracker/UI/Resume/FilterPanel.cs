@@ -302,7 +302,7 @@ namespace ActivityTracker.UI.Resume
 
         private void RaiseChanged() => Changed?.Invoke();
 
-        private static DateTime? ParseDateInput(string text)
+        internal static DateTime? ParseDateInput(string text)
         {
             if (string.IsNullOrWhiteSpace(text) || text == "--/--/----") return null;
 

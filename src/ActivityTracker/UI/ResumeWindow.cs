@@ -140,13 +140,17 @@ namespace ActivityTracker.UI
             };
             _tabs[TabKind.Copies].Surface.BindFilters(copiesFilters);
 
+            var logFilters = new LogFilterPanel();
+
             _tabs[TabKind.Log] = new TabSpec
             {
                 Kind = TabKind.Log,
                 Title = "Log",
                 IconFile = "CmdIcon.png",
-                Surface = new PlaceholderSurface("Command log")
+                Surface = new LogSurface(_database),
+                Filters = logFilters
             };
+            _tabs[TabKind.Log].Surface.BindFilters(logFilters);
 
             _tabs[TabKind.Projects] = new TabSpec
             {

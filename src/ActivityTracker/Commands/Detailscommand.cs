@@ -35,6 +35,7 @@ namespace ActivityTracker.Commands
             // Hand the project name exactly as stored
             context.Parameters["project"] = tasks[0].Project ?? project;
             context.Parameters["action"] = "show_project";
+            context.Reply = $"Showing project **{tasks[0].Project ?? project}** · {tasks.Count} tasks";
         }
     }
 }

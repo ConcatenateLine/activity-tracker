@@ -36,6 +36,7 @@ namespace ActivityTracker.Commands
 
             context.Parameters["shortkey"] = todo.ShortKey;
             context.Parameters["action"] = "note_added";
+            context.Reply = $"Note added to **{todo.ShortKey}**";
         }
     }
 }

@@ -75,6 +75,15 @@ namespace ActivityTracker.Database
                         CreatedDate DATETIME NOT NULL
                     );
 
+                    CREATE TABLE CommandLog (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Timestamp DATETIME NOT NULL,
+                        ExchangeId INTEGER NOT NULL,
+                        IsCommand INTEGER NOT NULL,
+                        Text TEXT NOT NULL,
+                        Outcome TEXT NOT NULL DEFAULT 'ok'
+                    );
+
                     CREATE INDEX idx_commands_timestamp ON Commands(Timestamp DESC);
                     CREATE INDEX idx_notes_timestamp ON Notes(Timestamp DESC);
                     CREATE INDEX idx_apps_timestamp ON AppActivity(Timestamp DESC);
@@ -83,6 +92,7 @@ namespace ActivityTracker.Database
                     CREATE INDEX idx_todos_priority ON Todos(Priority);
                     CREATE INDEX idx_todos_shortkey ON Todos(ShortKey);
                     CREATE INDEX idx_todonotes_shortkey ON TodoNotes(ShortKey);
+                    CREATE INDEX idx_commandlog_timestamp ON CommandLog(Timestamp DESC);
                 ";
                 command.ExecuteNonQuery();
             }
@@ -97,6 +107,35 @@ namespace ActivityTracker.Database
 
             // Migration: Notes.Source column (how the note was captured).
             EnsureNotesSourceColumn();
+            // Migration: CommandLog table (Tasks-window command transcript).
+            EnsureCommandLogTableExists();
+        }
+
+        private void EnsureCommandLogTableExists()
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var check = connection.CreateCommand();
+            check.CommandText = @"
+                SELECT name FROM sqlite_master
+                WHERE type='table' AND name='CommandLog'
+            ";
+            if (check.ExecuteScalar() != null) return;
+
+            using var create = connection.CreateCommand();
+            create.CommandText = @"
+                CREATE TABLE CommandLog (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Timestamp DATETIME NOT NULL,
+                    ExchangeId INTEGER NOT NULL,
+                    IsCommand INTEGER NOT NULL,
+                    Text TEXT NOT NULL,
+                    Outcome TEXT NOT NULL DEFAULT 'ok'
+                );
+                CREATE INDEX idx_commandlog_timestamp ON CommandLog(Timestamp DESC);
+            ";
+            create.ExecuteNonQuery();
         }
 
         private void EnsureNotesSourceColumn()
@@ -330,6 +369,63 @@ namespace ActivityTracker.Database
             }
 
             return notes;
+        }
+
+        /// <summary>
+        /// Logs one row of a Tasks-window command exchange. Each exchange
+        /// writes two rows sharing <paramref name="exchangeId"/>: the command
+        /// bubble (isCommand=true) and the reply (isCommand=false). Outcome is
+        /// 'ok' | 'info' | 'error' and is stored on both rows.
+        /// </summary>
+        public void AddCommandLogEntry(DateTime timestamp, long exchangeId, bool isCommand, string text, string outcome)
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO CommandLog (Timestamp, ExchangeId, IsCommand, Text, Outcome)
+                VALUES (@timestamp, @exchangeId, @isCommand, @text, @outcome)
+            ";
+            command.Parameters.AddWithValue("@timestamp", timestamp.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@exchangeId", exchangeId);
+            command.Parameters.AddWithValue("@isCommand", isCommand ? 1 : 0);
+            command.Parameters.AddWithValue("@text", text);
+            command.Parameters.AddWithValue("@outcome", outcome);
+            command.ExecuteNonQuery();
+        }
+
+        /// <summary>Most recent log rows, newest first (Id DESC).</summary>
+        public List<CommandLogEntry> GetRecentCommandLog(int count)
+        {
+            var entries = new List<CommandLogEntry>();
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT Id, Timestamp, ExchangeId, IsCommand, Text, Outcome
+                FROM CommandLog
+                ORDER BY Id DESC
+                LIMIT @count
+            ";
+            command.Parameters.AddWithValue("@count", count);
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                entries.Add(new CommandLogEntry
+                {
+                    Id = reader.GetInt64(0),
+                    Timestamp = DateTime.Parse(reader.GetString(1)),
+                    ExchangeId = reader.GetInt64(2),
+                    IsCommand = reader.GetInt32(3) != 0,
+                    Text = reader.GetString(4),
+                    Outcome = reader.GetString(5)
+                });
+            }
+
+            return entries;
         }
 
         public List<AppActivityEntry> GetRecentAppActivity(int count)
@@ -718,6 +814,18 @@ namespace ActivityTracker.Database
         public string Directory { get; set; } = string.Empty;
         public string Text { get; set; } = string.Empty;
         public string Source { get; set; } = string.Empty;
+    }
+
+    public class CommandLogEntry
+    {
+        public long Id { get; set; }
+        public DateTime Timestamp { get; set; }
+        public long ExchangeId { get; set; }
+        /// <summary>True = the user's command bubble; false = the reply row.</summary>
+        public bool IsCommand { get; set; }
+        public string Text { get; set; } = string.Empty;
+        /// <summary>'ok' | 'info' | 'error'.</summary>
+        public string Outcome { get; set; } = "ok";
     }
 
     public class AppActivityEntry

@@ -1351,29 +1351,98 @@ namespace ActivityTracker.UI
             try
             {
                 var parsed = EnhancedCommandParser.Parse(commandText);
-                if (parsed.HasErrors) { ShowError(string.Join("\n", parsed.Errors)); return false; }
+                if (parsed.HasErrors)
+                {
+                    var error = string.Join("\n", parsed.Errors);
+                    ShowError(error);
+                    LogCommandExchange(commandText, error, "error");
+                    return false;
+                }
 
                 var command = CommandRegistry.CreateCommand(parsed.CommandName);
-                if (command == null) { ShowError($"Unknown command: {parsed.CommandName}"); return false; }
+                if (command == null)
+                {
+                    var error = $"Unknown command: {parsed.CommandName}";
+                    ShowError(error);
+                    LogCommandExchange(commandText, error, "error");
+                    return false;
+                }
 
                 command.SetDatabase(_database);
 
-                if (!command.Validate(parsed)) { ShowError(string.Join("\n", parsed.Errors)); return false; }
+                if (!command.Validate(parsed))
+                {
+                    var error = string.Join("\n", parsed.Errors);
+                    ShowError(error);
+                    LogCommandExchange(commandText, error, "error");
+                    return false;
+                }
 
                 command.Execute(parsed);
 
                 // Errors added inside Execute (e.g. UpdateCommand) were never shown before
-                if (parsed.HasErrors) { ShowError(string.Join("\n", parsed.Errors)); return false; }
+                if (parsed.HasErrors)
+                {
+                    var error = string.Join("\n", parsed.Errors);
+                    ShowError(error);
+                    LogCommandExchange(commandText, error, "error");
+                    return false;
+                }
 
                 if (parsed.HasParameter("action"))
                     HandleCommandAction(parsed.GetParameter<string>("action"), parsed);
 
+                LogCommandExchange(
+                    commandText,
+                    parsed.Reply ?? $"{parsed.CommandName} done",
+                    OutcomeFor(parsed.CommandName));
                 return true;
             }
             catch (Exception ex)
             {
-                ShowError($"Command failed: {ex.Message}");
+                var error = $"Command failed: {ex.Message}";
+                ShowError(error);
+                LogCommandExchange(commandText, error, "error");
                 return false;
+            }
+        }
+
+        /// <summary>Read-only commands get the "info" reply style in the Log tab.</summary>
+        private static string OutcomeFor(string commandName)
+        {
+            switch (commandName.ToUpperInvariant())
+            {
+                case "FILTER":
+                case "FIND":
+                case "SHOW":
+                case "SORT":
+                case "HELP":
+                case "?":
+                case "DETAILS":
+                case "CLEAR":
+                    return "info";
+                default:
+                    return "ok";
+            }
+        }
+
+        /// <summary>
+        /// Writes the command bubble + reply rows to CommandLog. Logging is
+        /// best-effort — a DB failure must never break command execution.
+        /// </summary>
+        private void LogCommandExchange(string commandText, string reply, string outcome)
+        {
+            try
+            {
+                if (_database == null) return;
+                var now = DateTime.Now;
+                long exchangeId = now.Ticks;
+                _database.AddCommandLogEntry(now, exchangeId, true, commandText, outcome);
+                _database.AddCommandLogEntry(now, exchangeId, false, reply, outcome);
+            }
+            catch
+            {
+                // Logging must never break commands.
             }
         }
 

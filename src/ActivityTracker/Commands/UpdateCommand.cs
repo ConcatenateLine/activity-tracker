@@ -66,6 +66,7 @@ namespace ActivityTracker.Commands
             }
 
             context.Parameters["action"] = "task_updated";
+            context.Reply = $"Updated **{shortKey}** · {field} → {value}";
         }
     }
 }

@@ -17,6 +17,7 @@ namespace ActivityTracker.Commands
             // No database work here; the window applies the search when it rebuilds the list
             context.Parameters["text"] = text;
             context.Parameters["action"] = "apply_search";
+            context.Reply = $"Search set · \"{text}\"";
         }
     }
 }

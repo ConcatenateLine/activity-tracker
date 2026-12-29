@@ -29,6 +29,7 @@ namespace ActivityTracker.Commands
             Database.DeleteTodo(shortKey);
 
             context.Parameters["action"] = "task_removed";
+            context.Reply = $"Removed **{shortKey}** · list updated";
         }
     }
 }

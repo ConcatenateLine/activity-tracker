@@ -64,6 +64,7 @@ namespace ActivityTracker.Commands
 
             context.Parameters["path"] = fullPath;
             context.Parameters["action"] = "export_done";
+            context.Reply = $"Exported {tasks.Count} tasks → {fileName}";
         }
 
         // ── CSV ───────────────────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ namespace ActivityTracker.Commands
         {
             // This will be handled by the TodoWindow, which will refresh the UI
             context.Parameters["action"] = "clear_filters";
+            context.Reply = "Filters cleared";
         }
     }
 }

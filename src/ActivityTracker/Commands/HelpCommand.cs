@@ -10,6 +10,7 @@ namespace ActivityTracker.Commands
         public override void Execute(CommandContext context)
         {
             context.Parameters["action"] = "show_help";
+            context.Reply = "Help opened";
         }
     }
 }

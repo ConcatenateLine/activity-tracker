@@ -18,6 +18,7 @@ namespace ActivityTracker.Commands
             context.Parameters["filter_type"] = filterType;
             context.Parameters["filter_value"] = filterValue;
             context.Parameters["action"] = "apply_filter";
+            context.Reply = $"Filter set · {filterType} {filterValue}";
         }
     }
 }

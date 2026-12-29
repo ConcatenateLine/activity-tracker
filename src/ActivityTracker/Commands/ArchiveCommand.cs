@@ -33,6 +33,7 @@ namespace ActivityTracker.Commands
 
             Database.UpdateTodo(shortKey, status: "Archived");
             context.Parameters["action"] = "task_updated";
+            context.Reply = $"Archived **{shortKey}**";
         }
     }
 }

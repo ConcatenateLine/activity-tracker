@@ -23,6 +23,7 @@ namespace ActivityTracker.Commands
 
             context.Parameters["mode"] = match;
             context.Parameters["action"] = "apply_sort";
+            context.Reply = $"Sort → {match}";
         }
     }
 }

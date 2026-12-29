@@ -49,6 +49,9 @@ namespace ActivityTracker.Commands
 
             context.Parameters["shortkey"] = shortKey;
             context.Parameters["action"] = "task_added";
+            context.Reply = $"Added **{shortKey}**" +
+                (dueDate.HasValue ? $" · due {dueDate.Value:MMM d}" : "") +
+                " · list updated";
         }
     }
 }

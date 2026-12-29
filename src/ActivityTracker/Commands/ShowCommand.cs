@@ -28,6 +28,7 @@ namespace ActivityTracker.Commands
             // Hand the canonical key (as stored) to the window
             context.Parameters["shortkey"] = todo.ShortKey;
             context.Parameters["action"] = "show_task";
+            context.Reply = $"Showing **{todo.ShortKey}**";
         }
     }
 }
