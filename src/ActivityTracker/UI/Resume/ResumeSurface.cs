@@ -28,10 +28,17 @@ namespace ActivityTracker.UI.Resume
         private readonly RoundedInput _searchInput;
         private readonly bool _chrome;
         private readonly string _searchPlaceholder;
-        private FilterPanel? _filters;
+        private FilterPanel? _dateTimeFilters;
+        private Panel? _filters;
 
         /// <summary>Raised when the filtered item count changes (for tab hints).</summary>
         public event Action<int>? ItemCountChanged;
+
+        /// <summary>
+        /// Whether <see cref="Surface"/> paints the spec's bg-alt card +
+        /// border. Split-pane tabs (Notes) override to false and go transparent.
+        /// </summary>
+        protected virtual bool DrawSurfaceChrome => true;
 
         public string SearchText => SearchBox.Text;
 
@@ -114,6 +121,7 @@ namespace ActivityTracker.UI.Resume
             UiStyle.ApplyRoundedRegion(Surface, 8);
             Surface.Paint += (s, e) =>
             {
+                if (!DrawSurfaceChrome) return;
                 using var pen = new Pen(UiStyle.Border, 1f);
                 using var path = UiStyle.RoundedRectPath(
                     new Rectangle(0, 0, Surface.Width - 1, Surface.Height - 1), 8);
@@ -169,16 +177,18 @@ namespace ActivityTracker.UI.Resume
         protected virtual void RefreshContent() { }
 
         /// <summary>Binds a sidebar filter panel; its changes trigger refresh.</summary>
-        public void BindFilters(FilterPanel? filters)
+        public void BindFilters(Panel? filters)
         {
-            if (_filters != null) _filters.Changed -= OnFiltersChanged;
+            if (_filters is IResumeFilter old) old.Changed -= OnFiltersChanged;
             _filters = filters;
-            if (_filters != null) _filters.Changed += OnFiltersChanged;
+            if (_filters is IResumeFilter filter) filter.Changed += OnFiltersChanged;
+            _dateTimeFilters = filters as FilterPanel;
         }
 
         private void OnFiltersChanged() => RefreshContent();
 
-        protected FilterPanel? Filters => _filters;
+        /// <summary>The currently bound sidebar filter panel (any type).</summary>
+        protected Panel? BoundFilters => _filters;
 
         /// <summary>Shows the centered empty state instead of the list.</summary>
         protected void ShowEmpty(string line1, string line2)
@@ -205,15 +215,16 @@ namespace ActivityTracker.UI.Resume
         /// <summary>Applies the shared date/time bounds to a timestamp.</summary>
         protected bool PassesFilters(DateTime timestamp)
         {
-            if (_filters == null) return true;
+            var filters = _dateTimeFilters;
+            if (filters == null) return true;
 
             var date = timestamp.Date;
-            if (_filters.DateFrom.HasValue && date < _filters.DateFrom.Value.Date) return false;
-            if (_filters.DateTo.HasValue && date > _filters.DateTo.Value.Date) return false;
+            if (filters.DateFrom.HasValue && date < filters.DateFrom.Value.Date) return false;
+            if (filters.DateTo.HasValue && date > filters.DateTo.Value.Date) return false;
 
             var time = timestamp.TimeOfDay;
-            if (_filters.TimeFrom.HasValue && time < _filters.TimeFrom.Value) return false;
-            if (_filters.TimeTo.HasValue && time > _filters.TimeTo.Value) return false;
+            if (filters.TimeFrom.HasValue && time < filters.TimeFrom.Value) return false;
+            if (filters.TimeTo.HasValue && time > filters.TimeTo.Value) return false;
 
             return true;
         }

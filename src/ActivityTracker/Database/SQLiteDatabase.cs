@@ -36,7 +36,8 @@ namespace ActivityTracker.Database
                         Id INTEGER PRIMARY KEY AUTOINCREMENT,
                         Timestamp DATETIME NOT NULL,
                         Directory TEXT NOT NULL,
-                        Text TEXT NOT NULL
+                        Text TEXT NOT NULL,
+                        Source TEXT
                     );
 
                     CREATE TABLE AppActivity (
@@ -93,6 +94,29 @@ namespace ActivityTracker.Database
                 EnsureTodosTableExists();
                 EnsureTodoNotesTableExists();
             }
+
+            // Migration: Notes.Source column (how the note was captured).
+            EnsureNotesSourceColumn();
+        }
+
+        private void EnsureNotesSourceColumn()
+        {
+            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            connection.Open();
+
+            using var check = connection.CreateCommand();
+            check.CommandText = "PRAGMA table_info(Notes)";
+            using var reader = check.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), "Source", StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+            reader.Close();
+
+            using var alter = connection.CreateCommand();
+            alter.CommandText = "ALTER TABLE Notes ADD COLUMN Source TEXT";
+            alter.ExecuteNonQuery();
         }
 
         private void EnsureTodoNotesTableExists()
@@ -216,19 +240,20 @@ namespace ActivityTracker.Database
             cmd.ExecuteNonQuery();
         }
 
-        public void AddNote(DateTime timestamp, string directory, string text)
+        public void AddNote(DateTime timestamp, string directory, string text, string source = "")
         {
             using var connection = new SqliteConnection($"Data Source={_dbPath}");
             connection.Open();
 
             using var command = connection.CreateCommand();
             command.CommandText = @"
-                INSERT INTO Notes (Timestamp, Directory, Text)
-                VALUES (@timestamp, @directory, @text)
+                INSERT INTO Notes (Timestamp, Directory, Text, Source)
+                VALUES (@timestamp, @directory, @text, @source)
             ";
             command.Parameters.AddWithValue("@timestamp", timestamp.ToString("yyyy-MM-dd HH:mm:ss"));
             command.Parameters.AddWithValue("@directory", directory);
             command.Parameters.AddWithValue("@text", text);
+            command.Parameters.AddWithValue("@source", source);
             command.ExecuteNonQuery();
         }
 
@@ -285,7 +310,7 @@ namespace ActivityTracker.Database
 
             using var command = connection.CreateCommand();
             command.CommandText = @"
-                SELECT Timestamp, Directory, Text
+                SELECT Timestamp, Directory, Text, Source
                 FROM Notes
                 ORDER BY Timestamp DESC
                 LIMIT @count
@@ -299,7 +324,8 @@ namespace ActivityTracker.Database
                 {
                     Timestamp = DateTime.Parse(reader.GetString(0)),
                     Directory = reader.GetString(1),
-                    Text = reader.GetString(2)
+                    Text = reader.GetString(2),
+                    Source = reader.IsDBNull(3) ? string.Empty : reader.GetString(3)
                 });
             }
 
@@ -691,6 +717,7 @@ namespace ActivityTracker.Database
         public DateTime Timestamp { get; set; }
         public string Directory { get; set; } = string.Empty;
         public string Text { get; set; } = string.Empty;
+        public string Source { get; set; } = string.Empty;
     }
 
     public class AppActivityEntry

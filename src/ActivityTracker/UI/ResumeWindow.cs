@@ -37,7 +37,7 @@ namespace ActivityTracker.UI
             public string Title = string.Empty;
             public string IconFile = string.Empty;
             public ResumeSurface Surface = null!;
-            public FilterPanel? Filters;
+            public Panel? Filters;
         }
 
         private const int WindowWidth = 880;
@@ -118,13 +118,17 @@ namespace ActivityTracker.UI
             };
             _tabs[TabKind.Activities].Surface.BindFilters(activitiesFilters);
 
+            var notesFilters = new TopicFilterPanel();
+
             _tabs[TabKind.Notes] = new TabSpec
             {
                 Kind = TabKind.Notes,
                 Title = "Notes",
                 IconFile = "NoteIcon.png",
-                Surface = new PlaceholderSurface("Notes")
+                Surface = new NotesSurface(_database),
+                Filters = notesFilters
             };
+            _tabs[TabKind.Notes].Surface.BindFilters(notesFilters);
 
             _tabs[TabKind.Copies] = new TabSpec
             {

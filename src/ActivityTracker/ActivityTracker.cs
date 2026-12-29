@@ -197,10 +197,12 @@ namespace ActivityTracker
             ResumeWindow.ShowSingle(_database);
         }
 
-        private void ShowNoteDialog()
+        private void ShowNoteDialog() => ShowNoteDialog("tray menu");
+
+        private void ShowNoteDialog(string source)
         {
             if (_database == null || _trayIcon == null) return;
-            NoteDialog.ShowSingle(_database, null, _trayIcon);
+            NoteDialog.ShowSingle(_database, null, _trayIcon, source);
         }
 
         private void ShowTodoWindow()
@@ -296,7 +298,7 @@ namespace ActivityTracker
             {
                 switch (key)
                 {
-                    case Keys.N: ShowNoteDialog(); break;
+                    case Keys.N: ShowNoteDialog("hotkey N"); break;
                     case Keys.A: ShowResumeWindow(); break;
                     case Keys.T: ShowTodoWindow(); break;
                     case Keys.L: System.Diagnostics.Process.Start("explorer.exe", _appDataPath); break;

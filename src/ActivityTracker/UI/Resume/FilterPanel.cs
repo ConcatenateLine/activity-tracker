@@ -8,13 +8,19 @@ using System.Windows.Forms;
 
 namespace ActivityTracker.UI.Resume
 {
+    /// <summary>Anything a tab sidebar can show as its filter section.</summary>
+    internal interface IResumeFilter
+    {
+        event Action? Changed;
+    }
+
     /// <summary>
     /// Sidebar filter block shared by the Activities and Copies tabs: a DATE
     /// section (FROM/TO inputs + Today/Yesterday/7 days/All chips) and a TIME
     /// section (FROM/TO inputs + Any time/AM/PM chips). State is exposed as
     /// nullable bounds; surfaces apply them in <see cref="Changed"/> handlers.
     /// </summary>
-    internal sealed class FilterPanel : Panel
+    internal sealed class FilterPanel : Panel, IResumeFilter
     {
         public DateTime? DateFrom { get; private set; }
         public DateTime? DateTo { get; private set; }

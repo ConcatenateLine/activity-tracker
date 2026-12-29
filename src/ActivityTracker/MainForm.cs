@@ -143,7 +143,7 @@ namespace ActivityTracker
         private void ShowNoteDialog()
         {
             if (_database == null || _trayIcon == null) return;
-            NoteDialog.ShowSingle(_database, this, _trayIcon);
+            NoteDialog.ShowSingle(_database, this, _trayIcon, "tray menu");
         }
 
         private void ExitApplication()

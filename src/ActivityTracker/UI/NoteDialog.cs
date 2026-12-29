@@ -39,6 +39,7 @@ namespace ActivityTracker.UI
         private const int SendButtonHeight = 38;
 
         private readonly SQLiteDatabase _database;
+        private readonly string _source;
         private TextBox? _textBox;
         private bool _placeholderActive = true;
 
@@ -55,7 +56,8 @@ namespace ActivityTracker.UI
         public static void ShowSingle(
             SQLiteDatabase database,
             IWin32Window? owner = null,
-            NotifyIcon? trayIcon = null)
+            NotifyIcon? trayIcon = null,
+            string source = "")
         {
             if (_currentInstance is { IsDisposed: false })
             {
@@ -67,7 +69,7 @@ namespace ActivityTracker.UI
                 return;
             }
 
-            _currentInstance = new NoteDialog(database);
+            _currentInstance = new NoteDialog(database, source);
 
             try
             {
@@ -89,11 +91,12 @@ namespace ActivityTracker.UI
             }
         }
 
-        public NoteDialog(SQLiteDatabase database)
+        public NoteDialog(SQLiteDatabase database, string source = "")
         {
             UiStyle.ThemeChanged += OnThemeChanged;
 
             _database = database;
+            _source = source;
             InitializeComponent();
 
             FormClosed += (s, e) =>
@@ -488,7 +491,8 @@ namespace ActivityTracker.UI
                     _database.AddNote(
                         DateTime.Now,
                         Environment.CurrentDirectory,
-                        NoteText);
+                        NoteText,
+                        _source);
                 }
             }
 
