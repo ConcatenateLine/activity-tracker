@@ -282,6 +282,27 @@ namespace ActivityTracker.UI
 
                     card.Controls.Add(MakeBar(new Rectangle(pad, barY, inner, 8),
                         Math.Min(1.0, timing.ElapsedFraction.Value), barColor));
+
+                    // Start marker: shows when work actually started (derived from InProgress).
+                    if (todo.StartDate.HasValue)
+                    {
+                        var plannedSpan = TodoMetrics.DueEnd(todo.DueDate!.Value) - todo.CreatedDate;
+                        if (plannedSpan.TotalSeconds > 0)
+                        {
+                            double startFrac = Math.Clamp(
+                                (todo.StartDate.Value - todo.CreatedDate).TotalSeconds / plannedSpan.TotalSeconds,
+                                0, 1);
+                            int markerX = pad + (int)Math.Round((inner - 1) * startFrac);
+                            var marker = new Panel
+                            {
+                                Location = new Point(markerX - 1, barY - 2),
+                                Size = new Size(2, 12),
+                                BackColor = UiStyle.StatusInProgress
+                            };
+                            card.Controls.Add(marker);
+                            marker.BringToFront();
+                        }
+                    }
                 }
 
                 card.Controls.Add(MakeLabel("Due " + TodoMetrics.FormatDate(todo.DueDate!.Value), FontSmall,
@@ -292,6 +313,12 @@ namespace ActivityTracker.UI
                 {
                     card.Controls.Add(MakeLabel("Completed " + TodoMetrics.FormatDate(todo.CompletedDate.Value), FontSmall,
                         UiStyle.StatusCompleted, new Rectangle(pad + third, labelY, third, 16),
+                        ContentAlignment.MiddleCenter));
+                }
+                else if (todo.StartDate.HasValue)
+                {
+                    card.Controls.Add(MakeLabel("Started " + TodoMetrics.FormatDate(todo.StartDate.Value), FontSmall,
+                        UiStyle.StatusInProgress, new Rectangle(pad + third, labelY, third, 16),
                         ContentAlignment.MiddleCenter));
                 }
 

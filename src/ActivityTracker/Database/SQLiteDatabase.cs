@@ -700,6 +700,13 @@ namespace ActivityTracker.Database
                         updates.Add("CompletedDate = NULL");
                     }
                 }
+
+                // Derive StartDate when work begins (preserve existing/manual start date).
+                if (startDate == null && status.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
+                {
+                    updates.Add("StartDate = COALESCE(StartDate, @autoStartDate)");
+                    parameters.Add(new SqliteParameter("@autoStartDate", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")));
+                }
             }
             if (priority != null)
             {
