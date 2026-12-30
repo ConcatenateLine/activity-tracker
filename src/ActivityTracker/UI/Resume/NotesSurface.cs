@@ -46,11 +46,18 @@ namespace ActivityTracker.UI.Resume
         private const int CardPadY = 7;
         private const int CardGap = 6;
         private const int MaxPreviewLines = 2;
-        private const int MetaHeight = 11;
         private const int MetaGap = 3;
 
-        // Line advance DrawText actually uses for the 10px preview font.
-        private static int PreviewFontHeight => AppFonts.Get(10f).Height;
+        // Line advance for the 10px preview font (measured with NoPadding to
+        // match draw flags, so item height and rendered text stay in sync).
+        private static int PreviewFontHeight =>
+            TextRenderer.MeasureText("Ag", AppFonts.Get(10f), new Size(int.MaxValue, int.MaxValue),
+                TextFormatFlags.NoPadding).Height;
+
+        // Meta line uses 8px font; measure with same NoPadding flags as draw.
+        private static int MetaFontHeight =>
+            TextRenderer.MeasureText("Ag", AppFonts.Get(8f), new Size(int.MaxValue, int.MaxValue),
+                TextFormatFlags.NoPadding).Height;
 
         private readonly List<NoteItem> _all = new();
         private readonly List<NoteItem> _filtered = new();
@@ -68,6 +75,12 @@ namespace ActivityTracker.UI.Resume
         private bool _detailCollapsed;
         private List<Control> _detailChrome = new();
         private System.Windows.Forms.Timer? _flashTimer;
+        private System.Windows.Forms.Timer? _paneAnimTimer;
+        private double _paneSplit = 1.0; // 1 = expanded, 0 = collapsed
+        private double _paneSplitFrom;
+        private double _paneSplitTo;
+        private DateTime _paneAnimStarted;
+        private bool _suppressSelectionChanged;
 
         public NotesSurface(SQLiteDatabase database)
             : base(chrome: true, searchPlaceholder: "⌕ Search notes…")
@@ -133,6 +146,7 @@ namespace ActivityTracker.UI.Resume
             _list.DoubleClick += (s, e) => CopySelected();
             _list.SelectedIndexChanged += (s, e) =>
             {
+                if (_suppressSelectionChanged) return;
                 // Picking a note while the detail pane is collapsed reopens it.
                 if (_detailCollapsed) SetDetailCollapsed(false);
                 ShowSelectedNote();
@@ -296,7 +310,13 @@ namespace ActivityTracker.UI.Resume
 
             // Pane BackColors aren't covered by RetintTree's Panel case.
             UiStyle.ThemeChanged += RetintPanes;
-            Disposed += (s, e) => UiStyle.ThemeChanged -= RetintPanes;
+            Disposed += (s, e) =>
+            {
+                UiStyle.ThemeChanged -= RetintPanes;
+                _paneAnimTimer?.Stop();
+                _paneAnimTimer?.Dispose();
+                _paneAnimTimer = null;
+            };
 
             RefreshContent();
         }
@@ -451,41 +471,112 @@ namespace ActivityTracker.UI.Resume
             if (_detailCollapsed == collapsed) return;
             _detailCollapsed = collapsed;
 
-            foreach (var c in _detailChrome)
-                c.Visible = !collapsed;
-            _collapseBtn.Visible = !collapsed;
-            _expandBtn.Visible = collapsed;
-            LayoutPanes();
+            if (collapsed)
+            {
+                foreach (var c in _detailChrome) c.Visible = false;
+                _collapseBtn.Visible = false;
+                _expandBtn.Visible = true;
+            }
+            else
+            {
+                // Show content as the panel slides open.
+                foreach (var c in _detailChrome) c.Visible = true;
+                _collapseBtn.Visible = true;
+                _expandBtn.Visible = false;
+            }
+
+            StartPaneAnimation(collapsed ? 0.0 : 1.0);
+        }
+
+        private void StartPaneAnimation(double target)
+        {
+            _paneAnimTimer?.Stop();
+            _paneAnimTimer?.Dispose();
+            _paneSplitFrom = _paneSplit;
+            _paneSplitTo = target;
+            _paneAnimStarted = DateTime.UtcNow;
+
+            _paneAnimTimer = new System.Windows.Forms.Timer { Interval = 15 };
+            _paneAnimTimer.Tick += (s, e) =>
+            {
+                if (IsDisposed) { _paneAnimTimer?.Stop(); return; }
+                double t = (DateTime.UtcNow - _paneAnimStarted).TotalMilliseconds / 180.0;
+                if (t >= 1.0)
+                {
+                    _paneSplit = _paneSplitTo;
+                    _paneAnimTimer?.Stop();
+                    _paneAnimTimer?.Dispose();
+                    _paneAnimTimer = null;
+                    LayoutPanes();
+                    RemeasureList();
+                    return;
+                }
+
+                // Ease out cubic
+                double ease = 1 - Math.Pow(1 - t, 3);
+                _paneSplit = _paneSplitFrom + (_paneSplitTo - _paneSplitFrom) * ease;
+                LayoutPanes();
+            };
+            _paneAnimTimer.Start();
         }
 
         private void LayoutPanes()
         {
             if (Surface.Width <= 0 || Surface.Height <= 0) return;
 
-            if (_detailCollapsed)
-            {
-                // Slim rail on the right; card list takes the full width.
-                _listPanel.SetBounds(0, 0, Surface.Width, Surface.Height);
-                _detailPanel.SetBounds(Surface.Width - RailWidth, 0, RailWidth, Surface.Height);
-                _expandBtn.SetBounds(0, 14, RailWidth, 26);
-                return;
-            }
+            // _paneSplit: 1 = expanded, 0 = collapsed (rail only).
+            int collapsedListWidth = Surface.Width;
+            int expandedListWidth = ListWidth;
+            int listWidth = (int)Math.Round(collapsedListWidth + (expandedListWidth - collapsedListWidth) * _paneSplit);
 
-            _listPanel.SetBounds(0, 0, ListWidth, Surface.Height);
-            _detailPanel.SetBounds(
-                ListWidth + SplitGap, 0,
-                Math.Max(60, Surface.Width - ListWidth - SplitGap),
-                Surface.Height);
+            int collapsedDetailX = Surface.Width - RailWidth;
+            int collapsedDetailW = RailWidth;
+            int expandedDetailX = ListWidth + SplitGap;
+            int expandedDetailW = Math.Max(60, Surface.Width - ListWidth - SplitGap);
+
+            int detailX = (int)Math.Round(collapsedDetailX + (expandedDetailX - collapsedDetailX) * _paneSplit);
+            int detailW = (int)Math.Round(collapsedDetailW + (expandedDetailW - collapsedDetailW) * _paneSplit);
+            // Keep the detail panel flush to the right edge during animation.
+            detailW = Math.Max(RailWidth, Surface.Width - detailX);
+
+            _listPanel.SetBounds(0, 0, Math.Max(60, listWidth), Surface.Height);
+            _detailPanel.SetBounds(detailX, 0, detailW, Surface.Height);
+
+            _expandBtn.SetBounds(0, 14, RailWidth, 26);
 
             // Detail chrome (fixed offsets; markdown/footer are anchored).
             _collapseBtn.SetBounds(_detailPanel.Width - 20, 10, 16, 16);
             _copyAction.SetBounds(_detailPanel.Width - 92, 8, 60, 18);
-            _detailTitle.SetBounds(14, 34, _detailPanel.Width - 28, 18);
-            _detailMeta.SetBounds(14, 56, _detailPanel.Width - 28, 14);
+            _detailTitle.SetBounds(14, 34, Math.Max(10, _detailPanel.Width - 28), 18);
+            _detailMeta.SetBounds(14, 56, Math.Max(10, _detailPanel.Width - 28), 14);
             // _detailTags is positioned in ShowSelectedNote once the meta
             // text width is known.
-            _markdown.SetBounds(10, 78, _detailPanel.Width - 20,
+            _markdown.SetBounds(10, 78, Math.Max(20, _detailPanel.Width - 20),
                 Math.Max(40, _detailPanel.Height - 78 - 34));
+        }
+
+        private void RemeasureList()
+        {
+            if (_list.IsDisposed || _list.Items.Count == 0) return;
+            int sel = _list.SelectedIndex;
+            int top = _list.TopIndex;
+            var items = new object[_list.Items.Count];
+            _list.Items.CopyTo(items, 0);
+            _suppressSelectionChanged = true;
+            _list.BeginUpdate();
+            try
+            {
+                _list.Items.Clear();
+                for (int i = 0; i < items.Length; i++)
+                    _list.Items.Add(items[i]);
+                if (sel >= 0 && sel < _list.Items.Count) _list.SelectedIndex = sel;
+                if (top >= 0 && top < _list.Items.Count) _list.TopIndex = top;
+            }
+            finally
+            {
+                _list.EndUpdate();
+                _suppressSelectionChanged = false;
+            }
         }
 
         // ---------------------------------------------------------------
@@ -650,7 +741,7 @@ namespace ActivityTracker.UI.Resume
             var size = TextRenderer.MeasureText(
                 item.Preview, AppFonts.Get(10f),
                 new Size(width, 0),
-                TextFormatFlags.WordBreak);
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
             return Math.Min(MaxPreviewLines,
                 Math.Max(1, (int)Math.Ceiling(size.Height / (double)PreviewFontHeight)));
         }
@@ -665,7 +756,7 @@ namespace ActivityTracker.UI.Resume
             // insets 4px per side, text insets CardPadX inside the card.
             int previewW = _list.Width - 8 - CardPadX * 2;
             int lines = PreviewLines(item, previewW);
-            e.ItemHeight = CardPadY + lines * PreviewFontHeight + MetaGap + MetaHeight + CardPadY + CardGap;
+            e.ItemHeight = CardPadY + lines * PreviewFontHeight + MetaGap + MetaFontHeight + CardPadY + CardGap;
         }
 
         private void OnDrawItem(object? sender, DrawItemEventArgs e)
@@ -712,20 +803,21 @@ namespace ActivityTracker.UI.Resume
             // "Today 14:32 · #deploy" (first tag only).
             int metaY = y + lines * PreviewFontHeight + MetaGap;
             string stamp = FormatStamp(item.Timestamp);
-            string stampMeta = item.Tags.Count > 0 ? stamp + " ·" : stamp;
-            using var metaFont = AppFonts.Get(8f);
-            var stampSize = TextRenderer.MeasureText(e.Graphics, stampMeta + " ", metaFont);
+            string stampMeta = item.Tags.Count > 0 ? stamp + " \u00B7" : stamp;
+            var metaFont = AppFonts.Get(8f);
+            var stampSize = TextRenderer.MeasureText(stampMeta + " ", metaFont, new Size(int.MaxValue, int.MaxValue),
+                TextFormatFlags.NoPadding);
             TextRenderer.DrawText(e.Graphics, stampMeta + " ", metaFont,
-                new Rectangle(textX, metaY, stampSize.Width + 4, MetaHeight), UiStyle.TextSecondary,
+                new Rectangle(textX, metaY, stampSize.Width + 4, MetaFontHeight), UiStyle.TextSecondary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
             if (item.Tags.Count > 0)
             {
                 string tag = "#" + item.Tags[0];
                 TextRenderer.DrawText(e.Graphics, tag, metaFont,
-                    new Rectangle(textX + stampSize.Width + 4, metaY, textW - stampSize.Width - 4, MetaHeight),
+                    new Rectangle(textX + stampSize.Width + 4, metaY, Math.Max(10, textW - stampSize.Width - 4), MetaFontHeight),
                     NoteTopics.ColorFor(item.Tags[0]),
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             }
         }
     }
