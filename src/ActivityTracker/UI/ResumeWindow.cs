@@ -64,6 +64,16 @@ namespace ActivityTracker.UI
         private Panel? _filterHost;
         private TabKind _activeTab = TabKind.Activities;
 
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= 0x02000000; // WS_EX_COMPOSITED - reduce whole-window flicker
+                return cp;
+            }
+        }
+
         // == Singleton pattern for ResumeWindow ==
         private static ResumeWindow? _currentInstance;
 
@@ -439,28 +449,34 @@ namespace ActivityTracker.UI
         private void SelectTab(TabKind kind)
         {
             _activeTab = kind;
-
-            foreach (var pair in _tabButtons)
+            SuspendLayout();
+            try
             {
-                bool selected = pair.Key == kind;
-                var spec = _tabs[pair.Key];
+                foreach (var pair in _tabButtons)
+                {
+                    bool selected = pair.Key == kind;
+                    var spec = _tabs[pair.Key];
 
-                pair.Value.Container.BackColor = selected ? UiStyle.Accent : UiStyle.CardBackground;
-                pair.Value.Label.ForeColor = selected ? UiStyle.TextPrimary : UiStyle.TextSecondary;
-                pair.Value.Label.Font = AppFonts.Get(10.5f, selected ? FontStyle.Bold : FontStyle.Regular);
-                pair.Value.Chip.IsSelected = selected;
-                spec.Surface.Visible = selected;
+                    pair.Value.Container.BackColor = selected ? UiStyle.Accent : UiStyle.CardBackground;
+                    pair.Value.Label.ForeColor = selected ? UiStyle.TextPrimary : UiStyle.TextSecondary;
+                    pair.Value.Label.Font = AppFonts.Get(10.5f, selected ? FontStyle.Bold : FontStyle.Regular);
+                    pair.Value.Chip.IsSelected = selected;
+                    spec.Surface.Visible = selected;
+                }
+
+                // Swap the sidebar filter section (panels stay parented; only
+                // visibility changes so nothing is detached or leaked).
+                if (_filterHost != null)
+                {
+                    var active = _tabs[kind].Filters;
+                    foreach (Control c in _filterHost.Controls)
+                        c.Visible = c == active;
+                }
             }
-
-            // Swap the sidebar filter section (panels stay parented; only
-            // visibility changes so nothing is detached or leaked).
-            if (_filterHost != null)
+            finally
             {
-                var active = _tabs[kind].Filters;
-                foreach (Control c in _filterHost.Controls)
-                    c.Visible = c == active;
+                ResumeLayout(true);
             }
-
         }
 
         private void ApplyWindowRegion()

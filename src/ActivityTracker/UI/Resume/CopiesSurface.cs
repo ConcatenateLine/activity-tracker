@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 #nullable enable
 using System.Collections.Generic;
@@ -10,11 +10,11 @@ using ActivityTracker.Database;
 namespace ActivityTracker.UI.Resume
 {
     /// <summary>
-    /// Copies tab: clipboard history as flat rows ("[HH:mm:ss] preview") —
+    /// Copies tab: clipboard history as flat rows ("[HH:mm:ss] preview") â€”
     /// the spec shows no day grouping here, just divider-separated rows in a
     /// fixed-size pager. Shared DATE+TIME sidebar filters and search; the
     /// selected row gets the spec's rounded hover-box treatment and
-    /// double-click or the "⧉ Copy" action re-copies the raw text.
+    /// double-click or the "â§‰ Copy" action re-copies the raw text.
     /// </summary>
     internal sealed class CopiesSurface : ResumeSurface
     {
@@ -32,12 +32,12 @@ namespace ActivityTracker.UI.Resume
 
         private readonly List<CopyItem> _all = new();
         private readonly List<CopyItem> _filtered = new();
-        private readonly ListBox _list;
+        private readonly BufferedListBox _list;
         private Label? _actionLabel;
         private System.Windows.Forms.Timer? _flashTimer;
 
         public CopiesSurface(SQLiteDatabase database)
-            : base(chrome: true, searchPlaceholder: "⌕ Search copies…")
+            : base(chrome: true, searchPlaceholder: "âŒ• Search copiesâ€¦")
         {
             foreach (var copy in database.GetRecentCopyActions(FetchLimit))
             {
@@ -50,7 +50,7 @@ namespace ActivityTracker.UI.Resume
             }
             _all.Sort((a, b) => b.Timestamp.CompareTo(a.Timestamp));
 
-            _list = new ListBox
+            _list = new BufferedListBox
             {
                 BorderStyle = BorderStyle.None,
                 BackColor = UiStyle.BackgroundAlt,
@@ -60,6 +60,7 @@ namespace ActivityTracker.UI.Resume
                 DrawMode = DrawMode.OwnerDrawVariable,
                 SelectionMode = SelectionMode.One
             };
+            EnableDoubleBuffer(_list);
 
             _list.MeasureItem += OnMeasureItem;
             _list.DrawItem += OnDrawItem;
@@ -80,7 +81,7 @@ namespace ActivityTracker.UI.Resume
             foreach (Control c in Surface.Controls)
                 if (c is Panel) c.BringToFront();
 
-            // The spec's copies header shows the "⧉ Copy" action instead of a
+            // The spec's copies header shows the "â§‰ Copy" action instead of a
             // count label; the count lives in the pager hint.
             CountLabel.Visible = false;
 
@@ -102,7 +103,7 @@ namespace ActivityTracker.UI.Resume
 
             const int maxLength = 100;
             return collapsed.Length > maxLength
-                ? collapsed.Substring(0, maxLength) + "…"
+                ? collapsed.Substring(0, maxLength) + "â€¦"
                 : collapsed;
         }
 
@@ -133,13 +134,13 @@ namespace ActivityTracker.UI.Resume
         {
             if (_actionLabel == null) return;
 
-            _actionLabel.Text = "✓ Copied";
+            _actionLabel.Text = "âœ“ Copied";
             _flashTimer?.Stop();
             _flashTimer?.Dispose();
             _flashTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             _flashTimer.Tick += (s, e) =>
             {
-                _actionLabel.Text = "⧉ Copy";
+                _actionLabel.Text = "â§‰ Copy";
                 _flashTimer?.Stop();
             };
             _flashTimer.Start();
@@ -154,7 +155,7 @@ namespace ActivityTracker.UI.Resume
 
             int pages = Math.Max(1, (int)Math.Ceiling(_filtered.Count / (double)PageSize));
             ReportCount(_filtered.Count);
-            Pager.SetHint($"{_filtered.Count} items · double-click copies full text");
+            Pager.SetHint($"{_filtered.Count} items Â· double-click copies full text");
 
             if (_filtered.Count == 0)
             {
@@ -162,7 +163,7 @@ namespace ActivityTracker.UI.Resume
                 Pager.SetPages(1, 0);
                 ShowEmpty(
                     "No clipboard copies match the current filters.",
-                    "Clipboard history is empty — copy something and it lands here within seconds.");
+                    "Clipboard history is empty â€” copy something and it lands here within seconds.");
                 return;
             }
 
@@ -173,16 +174,24 @@ namespace ActivityTracker.UI.Resume
 
         private void ShowPage(int page)
         {
-            _list.Items.Clear();
+            _list.BeginUpdate();
+            try
+            {
+                _list.Items.Clear();
 
-            int start = page * PageSize;
-            int take = Math.Min(PageSize, _filtered.Count - start);
-            if (take <= 0) return;
+                int start = page * PageSize;
+                int take = Math.Min(PageSize, _filtered.Count - start);
+                if (take <= 0) return;
 
-            for (int i = 0; i < take; i++)
-                _list.Items.Add(start + i); // stores index into _filtered
+                for (int i = 0; i < take; i++)
+                    _list.Items.Add(start + i); // stores index into _filtered
 
-            if (_list.Items.Count > 0) _list.SelectedIndex = 0;
+                if (_list.Items.Count > 0) _list.SelectedIndex = 0;
+            }
+            finally
+            {
+                _list.EndUpdate();
+            }
         }
 
         private void OnMeasureItem(object? sender, MeasureItemEventArgs e)
@@ -243,3 +252,4 @@ namespace ActivityTracker.UI.Resume
         }
     }
 }
+

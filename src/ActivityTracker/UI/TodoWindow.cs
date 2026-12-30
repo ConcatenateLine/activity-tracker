@@ -2324,6 +2324,10 @@ namespace ActivityTracker.UI
                 Visible = true
             };
 
+            typeof(Control).GetProperty("DoubleBuffered",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                ?.SetValue(card, true);
+
             UiStyle.ApplyRoundedRegion(card, CardRadius);
             card.Paint += (s, e) =>
             {

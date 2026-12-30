@@ -118,14 +118,15 @@ namespace ActivityTracker.UI.Resume
                 Size = new Size(10, 10), // real bounds applied by LayoutChrome on resize
                 BackColor = UiStyle.BackgroundAlt
             };
+            EnableDoubleBuffer(Surface);
             UiStyle.ApplyRoundedRegion(Surface, 8);
             Surface.Paint += (s, e) =>
             {
                 if (!DrawSurfaceChrome) return;
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 using var pen = new Pen(UiStyle.Border, 1f);
                 using var path = UiStyle.RoundedRectPath(
                     new Rectangle(0, 0, Surface.Width - 1, Surface.Height - 1), 8);
-                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 e.Graphics.DrawPath(pen, path);
             };
             Controls.Add(Surface);
@@ -267,5 +268,19 @@ namespace ActivityTracker.UI.Resume
         /// current-page highlight). Called by the window after RetintTree.
         /// </summary>
         public virtual void RetintTheme() => Pager.RetintTheme();
+
+        protected static void EnableDoubleBuffer(Control control)
+        {
+            try
+            {
+                var prop = typeof(Control).GetProperty("DoubleBuffered",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                prop?.SetValue(control, true);
+            }
+            catch
+            {
+                // Best-effort; flicker reduction only.
+            }
+        }
     }
 }

@@ -62,6 +62,12 @@ namespace ActivityTracker.UI.Resume
         {
             BackColor = Color.Transparent;
             AutoScroll = true;
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.UserPaint |
+                     ControlStyles.ResizeRedraw, true);
+            UpdateStyles();
             SetStyle(ControlStyles.Selectable, true);
 
             _bodyFont = AppFonts.Get(10.5f);
@@ -99,7 +105,9 @@ namespace ActivityTracker.UI.Resume
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            Render(); // re-wrap when the pane width changes
+            int layoutWidth = Math.Max(60, ClientSize.Width - 8);
+            if (layoutWidth == _layoutWidth) return;
+            Render(); // re-wrap only when width changes
         }
 
         private void EnsureFonts()

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 #nullable enable
 using System.Collections.Generic;
@@ -44,14 +44,14 @@ namespace ActivityTracker.UI.Resume
         private readonly List<ActivityItem> _all = new();
         private readonly List<Row> _pageRows = new();
         private readonly List<List<ActivityItem>> _dayGroups = new();
-        private readonly ListBox _list;
+        private readonly BufferedListBox _list;
 
         public ActivitiesSurface(SQLiteDatabase database)
-            : base(chrome: true, searchPlaceholder: "⌕ Search activities…")
+            : base(chrome: true, searchPlaceholder: "âŒ• Search activitiesâ€¦")
         {
             LoadData(database);
 
-            _list = new ListBox
+            _list = new BufferedListBox
             {
                 BorderStyle = BorderStyle.None,
                 BackColor = UiStyle.BackgroundAlt,
@@ -62,6 +62,7 @@ namespace ActivityTracker.UI.Resume
                 SelectionMode = SelectionMode.None,
                 HorizontalScrollbar = false
             };
+            EnableDoubleBuffer(_list);
 
             _list.MeasureItem += OnMeasureItem;
             _list.DrawItem += OnDrawItem;
@@ -86,7 +87,7 @@ namespace ActivityTracker.UI.Resume
 
             CountLabel.Visible = true;
 
-            Pager.SetHint("pages = day groups · search + sidebar filters");
+            Pager.SetHint("pages = day groups Â· search + sidebar filters");
 
             RefreshContent();
         }
@@ -100,7 +101,7 @@ namespace ActivityTracker.UI.Resume
                 {
                     Timestamp = app.Timestamp,
                     Kind = ActivityKind.App,
-                    Text = $"{app.AppName} — {title}"
+                    Text = $"{app.AppName} â€” {title}"
                 });
             }
 
@@ -152,7 +153,7 @@ namespace ActivityTracker.UI.Resume
                 Pager.SetPages(1, 0);
                 ShowEmpty(
                     "No activity matches the current filters.",
-                    "No window or command activity recorded yet — start working and entries appear here automatically.");
+                    "No window or command activity recorded yet â€” start working and entries appear here automatically.");
                 return;
             }
 
@@ -164,27 +165,35 @@ namespace ActivityTracker.UI.Resume
         private void ShowPage(int page)
         {
             _pageRows.Clear();
-            _list.Items.Clear();
-
-            if (page < 0 || page >= _dayGroups.Count) return;
-
-            var group = _dayGroups[page];
-            var day = group[0].Timestamp.Date;
-            string header = day == DateTime.Today ? "TODAY"
-                : day == DateTime.Today.AddDays(-1) ? "YESTERDAY"
-                : day.ToString("ddd, MMM d");
-
-            _pageRows.Add(new Row
+            _list.BeginUpdate();
+            try
             {
-                IsHeader = true,
-                HeaderText = $"{header} · {group.Count}"
-            });
+                _list.Items.Clear();
 
-            foreach (var item in group)
-                _pageRows.Add(new Row { Item = item });
+                if (page < 0 || page >= _dayGroups.Count) return;
 
-            foreach (var row in _pageRows)
-                _list.Items.Add(row);
+                var group = _dayGroups[page];
+                var day = group[0].Timestamp.Date;
+                string header = day == DateTime.Today ? "TODAY"
+                    : day == DateTime.Today.AddDays(-1) ? "YESTERDAY"
+                    : day.ToString("ddd, MMM d");
+
+                _pageRows.Add(new Row
+                {
+                    IsHeader = true,
+                    HeaderText = $"{header} \u00B7 {group.Count}"
+                });
+
+                foreach (var item in group)
+                    _pageRows.Add(new Row { Item = item });
+
+                foreach (var row in _pageRows)
+                    _list.Items.Add(row);
+            }
+            finally
+            {
+                _list.EndUpdate();
+            }
         }
 
         private void OnMeasureItem(object? sender, MeasureItemEventArgs e)
@@ -248,3 +257,4 @@ namespace ActivityTracker.UI.Resume
         }
     }
 }
+

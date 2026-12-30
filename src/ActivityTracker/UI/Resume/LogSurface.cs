@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 #nullable enable
 using System.Collections.Generic;
@@ -12,11 +12,11 @@ namespace ActivityTracker.UI.Resume
     /// <summary>
     /// Log tab per the page-04 spec: a read-only chat transcript of every
     /// Tasks-window command exchange. Each exchange renders as a right-aligned
-    /// accent bubble (the command) followed by a reply row — a colored status
-    /// icon (✓ ok / → info / ✕ error) plus the reply text with **bold** runs
-    /// and a trailing "· HH:mm" timestamp.
+    /// accent bubble (the command) followed by a reply row â€” a colored status
+    /// icon (âœ“ ok / â†’ info / âœ• error) plus the reply text with **bold** runs
+    /// and a trailing "Â· HH:mm" timestamp.
     ///
-    /// TYPE chips filter rows (All / Commands / Replies / Errors — Errors
+    /// TYPE chips filter rows (All / Commands / Replies / Errors â€” Errors
     /// keeps whole error exchanges), DATE inputs bound the exchange
     /// timestamp, search matches command + reply text, and the pager packs
     /// whole exchanges into height-budgeted pages.
@@ -56,13 +56,13 @@ namespace ActivityTracker.UI.Resume
         private readonly List<Exchange> _filtered = new();
         private readonly List<List<Exchange>> _pages = new();
         private readonly List<Exchange> _page = new();
-        private readonly ListBox _list;
+        private readonly BufferedListBox _list;
         private readonly Font _bubbleFont;
         private readonly Font _replyFont;
         private readonly Font _replyBoldFont;
 
         public LogSurface(SQLiteDatabase database)
-            : base(chrome: true, searchPlaceholder: "⌕ Search commands…")
+            : base(chrome: true, searchPlaceholder: "âŒ• Search commandsâ€¦")
         {
             _bubbleFont = AppFonts.Get(9f, FontStyle.Bold);
             _replyFont = AppFonts.Get(9f);
@@ -70,7 +70,7 @@ namespace ActivityTracker.UI.Resume
 
             LoadExchanges(database);
 
-            _list = new ListBox
+            _list = new BufferedListBox
             {
                 BorderStyle = BorderStyle.None,
                 BackColor = UiStyle.BackgroundAlt,
@@ -81,6 +81,7 @@ namespace ActivityTracker.UI.Resume
                 SelectionMode = SelectionMode.None,
                 HorizontalScrollbar = false
             };
+            EnableDoubleBuffer(_list);
             _list.MeasureItem += OnMeasureItem;
             _list.DrawItem += OnDrawItem;
 
@@ -100,7 +101,7 @@ namespace ActivityTracker.UI.Resume
                 if (c is Panel) c.BringToFront();
 
             CountLabel.Visible = true;
-            Pager.SetHint("read-only log · replies keep their type colors");
+            Pager.SetHint("read-only log Â· replies keep their type colors");
 
             RefreshContent();
         }
@@ -113,7 +114,7 @@ namespace ActivityTracker.UI.Resume
         {
             // Rows arrive newest-first; an exchange's reply row has the higher
             // Id, so the first row seen for an ExchangeId belongs to the
-            // newest exchange — that ordering is what we want for the log.
+            // newest exchange â€” that ordering is what we want for the log.
             var byExchange = new Dictionary<long, Exchange>();
             var order = new List<Exchange>();
 
@@ -137,7 +138,7 @@ namespace ActivityTracker.UI.Resume
 
             foreach (var ex in order)
             {
-                if (ex.Command == null) continue; // orphan reply — skip
+                if (ex.Command == null) continue; // orphan reply â€” skip
                 _all.Add(ex);
             }
         }
@@ -204,7 +205,7 @@ namespace ActivityTracker.UI.Resume
                 Pager.SetPages(1, 0);
                 ShowEmpty(
                     "No commands match the current filters.",
-                    "No commands logged yet — run one in the Tasks window and the exchange appears here.");
+                    "No commands logged yet â€” run one in the Tasks window and the exchange appears here.");
                 return;
             }
 
@@ -227,12 +228,20 @@ namespace ActivityTracker.UI.Resume
         private void ShowPage(int page)
         {
             _page.Clear();
-            _list.Items.Clear();
-            if (page < 0 || page >= _pages.Count) return;
+            _list.BeginUpdate();
+            try
+            {
+                _list.Items.Clear();
+                if (page < 0 || page >= _pages.Count) return;
 
-            _page.AddRange(_pages[page]);
-            foreach (var ex in _page)
-                _list.Items.Add(ex);
+                _page.AddRange(_pages[page]);
+                foreach (var ex in _page)
+                    _list.Items.Add(ex);
+            }
+            finally
+            {
+                _list.EndUpdate();
+            }
         }
 
         // ---------------------------------------------------------------
@@ -279,7 +288,7 @@ namespace ActivityTracker.UI.Resume
                          .Split(' '))
             {
                 if (raw.Length == 0) continue;
-                // "**word**" or "wor**d**" — toggle bold on each ** marker.
+                // "**word**" or "wor**d**" â€” toggle bold on each ** marker.
                 var segments = raw.Split(new[] { "**" }, StringSplitOptions.None);
                 for (int i = 0; i < segments.Length; i++)
                 {
@@ -308,7 +317,7 @@ namespace ActivityTracker.UI.Resume
 
         private int ReplyHeight(Exchange ex, int listWidth)
         {
-            string reply = ex.Reply?.Text ?? "…";
+            string reply = ex.Reply?.Text ?? "â€¦";
             int textW = Math.Max(40, listWidth - IconSize - IconGap);
             int lines = LayoutRuns(reply, textW).Count;
             return lines * _replyFont.Height;
@@ -380,7 +389,7 @@ namespace ActivityTracker.UI.Resume
             {
                 DrawReplyIcon(g, ex.Outcome, e.Bounds.X, y + 1);
 
-                string reply = ex.Reply?.Text ?? "…";
+                string reply = ex.Reply?.Text ?? "â€¦";
                 int textX = e.Bounds.X + IconSize + IconGap;
                 int textW = Math.Max(40, listW - IconSize - IconGap);
                 var lines = LayoutRuns(reply, textW);
@@ -402,8 +411,8 @@ namespace ActivityTracker.UI.Resume
                     lastLineW = lines[i].Width;
                 }
 
-                // Trailing "· HH:mm" in secondary, right after the reply text.
-                string stamp = "· " + ex.Timestamp.ToString("HH:mm");
+                // Trailing "Â· HH:mm" in secondary, right after the reply text.
+                string stamp = "Â· " + ex.Timestamp.ToString("HH:mm");
                 int stampX = textX + lastLineW + 4;
                 if (stampX + 60 < e.Bounds.Right)
                 {
@@ -450,11 +459,11 @@ namespace ActivityTracker.UI.Resume
             switch (outcome)
             {
                 case "error":
-                    bg = UiStyle.PriorityCritical; glyph = "✕"; glyphColor = UiStyle.TextPrimary; break;
+                    bg = UiStyle.PriorityCritical; glyph = "âœ•"; glyphColor = UiStyle.TextPrimary; break;
                 case "info":
-                    bg = UiStyle.StatusInProgress; glyph = "→"; glyphColor = UiStyle.Background; break;
+                    bg = UiStyle.StatusInProgress; glyph = "â†’"; glyphColor = UiStyle.Background; break;
                 default:
-                    bg = UiStyle.StatusCompleted; glyph = "✓"; glyphColor = UiStyle.Background; break;
+                    bg = UiStyle.StatusCompleted; glyph = "âœ“"; glyphColor = UiStyle.Background; break;
             }
 
             var rect = new Rectangle(x, y, IconSize, IconSize);
@@ -469,3 +478,4 @@ namespace ActivityTracker.UI.Resume
         }
     }
 }
+

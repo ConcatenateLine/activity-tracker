@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 #nullable enable
 using System.Collections.Generic;
@@ -12,7 +12,7 @@ namespace ActivityTracker.UI.Resume
 {
     /// <summary>
     /// Notes tab: master-detail layout per the page-04 spec. Left = 238px
-    /// card list (rounded note previews + "Today 14:32 · #topic" meta),
+    /// card list (rounded note previews + "Today 14:32 Â· #topic" meta),
     /// right = detail pane with NOTE DETAIL header, derived title, meta line
     /// and a rendered-markdown body. Sidebar TOPICS chips filter by the
     /// auto-classified topic; search matches title + body; the pager slices
@@ -61,7 +61,7 @@ namespace ActivityTracker.UI.Resume
 
         private readonly List<NoteItem> _all = new();
         private readonly List<NoteItem> _filtered = new();
-        private readonly ListBox _list;
+        private readonly BufferedListBox _list;
         private readonly Panel _listPanel;
         private readonly Panel _detailPanel;
         private readonly MarkdownView _markdown;
@@ -83,9 +83,9 @@ namespace ActivityTracker.UI.Resume
         private bool _suppressSelectionChanged;
 
         public NotesSurface(SQLiteDatabase database)
-            : base(chrome: true, searchPlaceholder: "⌕ Search notes…")
+            : base(chrome: true, searchPlaceholder: "âŒ• Search notesâ€¦")
         {
-            // Split-pane tabs draw their own surfaces — the shared card
+            // Split-pane tabs draw their own surfaces â€” the shared card
             // chrome stays off.
             Surface.BackColor = Color.Transparent;
             _drawSurfaceChrome = false;
@@ -120,17 +120,18 @@ namespace ActivityTracker.UI.Resume
             {
                 BackColor = UiStyle.BackgroundAlt
             };
+            EnableDoubleBuffer(_listPanel);
             UiStyle.ApplyRoundedRegion(_listPanel, 8);
             _listPanel.Paint += (s, e) =>
             {
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 using var pen = new Pen(UiStyle.Border, 1f);
                 using var path = UiStyle.RoundedRectPath(
                     new Rectangle(0, 0, _listPanel.Width - 1, _listPanel.Height - 1), 8);
-                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 e.Graphics.DrawPath(pen, path);
             };
 
-            _list = new ListBox
+            _list = new BufferedListBox
             {
                 BorderStyle = BorderStyle.None,
                 BackColor = UiStyle.BackgroundAlt,
@@ -141,6 +142,7 @@ namespace ActivityTracker.UI.Resume
                 SelectionMode = SelectionMode.One,
                 HorizontalScrollbar = false
             };
+            EnableDoubleBuffer(_list);
             _list.MeasureItem += OnMeasureItem;
             _list.DrawItem += OnDrawItem;
             _list.DoubleClick += (s, e) => CopySelected();
@@ -167,13 +169,14 @@ namespace ActivityTracker.UI.Resume
             {
                 BackColor = UiStyle.BackgroundAlt
             };
+            EnableDoubleBuffer(_detailPanel);
             UiStyle.ApplyRoundedRegion(_detailPanel, 8);
             _detailPanel.Paint += (s, e) =>
             {
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 using var pen = new Pen(UiStyle.Border, 1f);
                 using var path = UiStyle.RoundedRectPath(
                     new Rectangle(0, 0, _detailPanel.Width - 1, _detailPanel.Height - 1), 8);
-                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 e.Graphics.DrawPath(pen, path);
             };
 
@@ -190,7 +193,7 @@ namespace ActivityTracker.UI.Resume
 
             _copyAction = new AccentLabel
             {
-                Text = "⧉ Copy",
+                Text = "â§‰ Copy",
                 Font = AppFonts.Get(10f),
                 ForeColor = UiStyle.Accent,
                 TextAlign = ContentAlignment.MiddleRight,
@@ -250,7 +253,7 @@ namespace ActivityTracker.UI.Resume
             };
             var footerText = new SecondaryLabel
             {
-                Text = "Rendered markdown · raw source on hover · ⧉ copies raw text",
+                Text = "Rendered markdown Â· raw source on hover Â· â§‰ copies raw text",
                 Font = AppFonts.Get(8.5f),
                 ForeColor = UiStyle.TextSecondary,
                 Dock = DockStyle.Fill,
@@ -261,11 +264,11 @@ namespace ActivityTracker.UI.Resume
             footer.Controls.Add(footerLine);
             _detailPanel.Controls.Add(footer);
 
-            // Collapse/expand rail: « collapses the detail pane to a slim
+            // Collapse/expand rail: Â« collapses the detail pane to a slim
             // strip so the card list can use the full width.
             _collapseBtn = new SecondaryLabel
             {
-                Text = "»",
+                Text = "Â»",
                 Font = AppFonts.Get(11f, FontStyle.Bold),
                 ForeColor = UiStyle.TextSecondary,
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -277,7 +280,7 @@ namespace ActivityTracker.UI.Resume
 
             _expandBtn = new SecondaryLabel
             {
-                Text = "«",
+                Text = "Â«",
                 Font = AppFonts.Get(11f, FontStyle.Bold),
                 ForeColor = UiStyle.TextSecondary,
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -301,7 +304,7 @@ namespace ActivityTracker.UI.Resume
             CountLabel.Visible = true;
             ActionLabel.Visible = false;
 
-            Pager.SetHint("filter by topic · select a note to read it in full · double-click copies");
+            Pager.SetHint("filter by topic Â· select a note to read it in full Â· double-click copies");
 
             Surface.Controls.Add(_listPanel);
             Surface.Controls.Add(_detailPanel);
@@ -414,7 +417,7 @@ namespace ActivityTracker.UI.Resume
                 if (line.Length == 0) continue;
 
                 const int max = 60;
-                return line.Length > max ? line.Substring(0, max).TrimEnd() + "…" : line;
+                return line.Length > max ? line.Substring(0, max).TrimEnd() + "â€¦" : line;
             }
             return "(empty note)";
         }
@@ -441,7 +444,7 @@ namespace ActivityTracker.UI.Resume
 
             string collapsed = sb.ToString();
             const int max = 160;
-            return collapsed.Length > max ? collapsed.Substring(0, max) + "…" : collapsed;
+            return collapsed.Length > max ? collapsed.Substring(0, max) + "â€¦" : collapsed;
         }
 
         private static string FormatStamp(DateTime t)
@@ -524,35 +527,47 @@ namespace ActivityTracker.UI.Resume
         {
             if (Surface.Width <= 0 || Surface.Height <= 0) return;
 
-            // _paneSplit: 1 = expanded, 0 = collapsed (rail only).
-            int collapsedListWidth = Surface.Width;
-            int expandedListWidth = ListWidth;
-            int listWidth = (int)Math.Round(collapsedListWidth + (expandedListWidth - collapsedListWidth) * _paneSplit);
+            Surface.SuspendLayout();
+            _listPanel.SuspendLayout();
+            _detailPanel.SuspendLayout();
+            try
+            {
+                // _paneSplit: 1 = expanded, 0 = collapsed (rail only).
+                int collapsedListWidth = Surface.Width;
+                int expandedListWidth = ListWidth;
+                int listWidth = (int)Math.Round(collapsedListWidth + (expandedListWidth - collapsedListWidth) * _paneSplit);
 
-            int collapsedDetailX = Surface.Width - RailWidth;
-            int collapsedDetailW = RailWidth;
-            int expandedDetailX = ListWidth + SplitGap;
-            int expandedDetailW = Math.Max(60, Surface.Width - ListWidth - SplitGap);
+                int collapsedDetailX = Surface.Width - RailWidth;
+                int collapsedDetailW = RailWidth;
+                int expandedDetailX = ListWidth + SplitGap;
+                int expandedDetailW = Math.Max(60, Surface.Width - ListWidth - SplitGap);
 
-            int detailX = (int)Math.Round(collapsedDetailX + (expandedDetailX - collapsedDetailX) * _paneSplit);
-            int detailW = (int)Math.Round(collapsedDetailW + (expandedDetailW - collapsedDetailW) * _paneSplit);
-            // Keep the detail panel flush to the right edge during animation.
-            detailW = Math.Max(RailWidth, Surface.Width - detailX);
+                int detailX = (int)Math.Round(collapsedDetailX + (expandedDetailX - collapsedDetailX) * _paneSplit);
+                int detailW = (int)Math.Round(collapsedDetailW + (expandedDetailW - collapsedDetailW) * _paneSplit);
+                // Keep the detail panel flush to the right edge during animation.
+                detailW = Math.Max(RailWidth, Surface.Width - detailX);
 
-            _listPanel.SetBounds(0, 0, Math.Max(60, listWidth), Surface.Height);
-            _detailPanel.SetBounds(detailX, 0, detailW, Surface.Height);
+                _listPanel.SetBounds(0, 0, Math.Max(60, listWidth), Surface.Height);
+                _detailPanel.SetBounds(detailX, 0, detailW, Surface.Height);
 
-            _expandBtn.SetBounds(0, 14, RailWidth, 26);
+                _expandBtn.SetBounds(0, 14, RailWidth, 26);
 
-            // Detail chrome (fixed offsets; markdown/footer are anchored).
-            _collapseBtn.SetBounds(_detailPanel.Width - 20, 10, 16, 16);
-            _copyAction.SetBounds(_detailPanel.Width - 92, 8, 60, 18);
-            _detailTitle.SetBounds(14, 34, Math.Max(10, _detailPanel.Width - 28), 18);
-            _detailMeta.SetBounds(14, 56, Math.Max(10, _detailPanel.Width - 28), 14);
-            // _detailTags is positioned in ShowSelectedNote once the meta
-            // text width is known.
-            _markdown.SetBounds(10, 78, Math.Max(20, _detailPanel.Width - 20),
-                Math.Max(40, _detailPanel.Height - 78 - 34));
+                // Detail chrome (fixed offsets; markdown/footer are anchored).
+                _collapseBtn.SetBounds(_detailPanel.Width - 20, 10, 16, 16);
+                _copyAction.SetBounds(_detailPanel.Width - 92, 8, 60, 18);
+                _detailTitle.SetBounds(14, 34, Math.Max(10, _detailPanel.Width - 28), 18);
+                _detailMeta.SetBounds(14, 56, Math.Max(10, _detailPanel.Width - 28), 14);
+                // _detailTags is positioned in ShowSelectedNote once the meta
+                // text width is known.
+                _markdown.SetBounds(10, 78, Math.Max(20, _detailPanel.Width - 20),
+                    Math.Max(40, _detailPanel.Height - 78 - 34));
+            }
+            finally
+            {
+                _detailPanel.ResumeLayout(false);
+                _listPanel.ResumeLayout(false);
+                Surface.ResumeLayout(true);
+            }
         }
 
         private void RemeasureList()
@@ -602,7 +617,7 @@ namespace ActivityTracker.UI.Resume
                 _list.Items.Clear();
                 ShowEmpty(
                     "No notes match the current filters.",
-                    "No notes yet — press N or use the tray menu to add one.");
+                    "No notes yet â€” press N or use the tray menu to add one.");
                 ClearDetail();
                 return;
             }
@@ -613,16 +628,28 @@ namespace ActivityTracker.UI.Resume
 
         private void ShowPage(int page)
         {
-            _list.Items.Clear();
+            _list.BeginUpdate();
+            _suppressSelectionChanged = true;
+            try
+            {
+                _list.Items.Clear();
 
-            int start = page * PageSize;
-            int take = Math.Min(PageSize, _filtered.Count - start);
-            if (take <= 0) { ClearDetail(); return; }
+                int start = page * PageSize;
+                int take = Math.Min(PageSize, _filtered.Count - start);
+                if (take <= 0) { ClearDetail(); return; }
 
-            for (int i = 0; i < take; i++)
-                _list.Items.Add(start + i);
+                for (int i = 0; i < take; i++)
+                    _list.Items.Add(start + i);
 
-            _list.SelectedIndex = 0;
+                _list.SelectedIndex = 0;
+            }
+            finally
+            {
+                _list.EndUpdate();
+                _suppressSelectionChanged = false;
+            }
+
+            ShowSelectedNote();
         }
 
         private NoteItem? SelectedItem()
@@ -642,13 +669,13 @@ namespace ActivityTracker.UI.Resume
 
             _detailTitle.Text = item.Title;
 
-            // Meta: "Today 14:32:08 · via hotkey N ·" followed by one
+            // Meta: "Today 14:32:08 Â· via hotkey N Â·" followed by one
             // colored label per tag ("#deploy #security" in the spec).
             string meta = FormatStampFull(item.Timestamp);
             if (item.Source.Length > 0)
-                meta += " · via " + item.Source;
+                meta += " Â· via " + item.Source;
             if (item.Tags.Count > 0)
-                meta += " ·";
+                meta += " Â·";
             _detailMeta.Text = meta + "  ";
 
             int metaW = TextRenderer.MeasureText(_detailMeta.Text, AppFonts.Get(9f)).Width;
@@ -695,7 +722,7 @@ namespace ActivityTracker.UI.Resume
             _rawTip.SetToolTip(_detailPanel, string.Empty);
         }
 
-        /// <summary>Copies the selected note's raw markdown (detail ⧉ or double-click).</summary>
+        /// <summary>Copies the selected note's raw markdown (detail â§‰ or double-click).</summary>
         public void CopySelected()
         {
             var item = SelectedItem();
@@ -714,13 +741,13 @@ namespace ActivityTracker.UI.Resume
 
         private void FlashCopied()
         {
-            _copyAction.Text = "✓ Copied";
+            _copyAction.Text = "âœ“ Copied";
             _flashTimer?.Stop();
             _flashTimer?.Dispose();
             _flashTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             _flashTimer.Tick += (s, e) =>
             {
-                _copyAction.Text = "⧉ Copy";
+                _copyAction.Text = "â§‰ Copy";
                 _flashTimer?.Stop();
             };
             _flashTimer.Start();
@@ -732,7 +759,7 @@ namespace ActivityTracker.UI.Resume
 
         /// <summary>
         /// Wrapped line count for a card preview. Measure and draw MUST share
-        /// this — if they disagree the ListBox clips whatever overflows the
+        /// this â€” if they disagree the ListBox clips whatever overflows the
         /// measured item height (that was cutting the meta row).
         /// </summary>
         private static int PreviewLines(NoteItem item, int width)
@@ -800,7 +827,7 @@ namespace ActivityTracker.UI.Resume
                 TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.Top | TextFormatFlags.NoPadding);
 
             // Meta line flows directly under the preview (spec margin-top:3):
-            // "Today 14:32 · #deploy" (first tag only).
+            // "Today 14:32 Â· #deploy" (first tag only).
             int metaY = y + lines * PreviewFontHeight + MetaGap;
             string stamp = FormatStamp(item.Timestamp);
             string stampMeta = item.Tags.Count > 0 ? stamp + " \u00B7" : stamp;
@@ -822,3 +849,4 @@ namespace ActivityTracker.UI.Resume
         }
     }
 }
+
