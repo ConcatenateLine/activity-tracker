@@ -111,16 +111,8 @@ namespace ActivityTracker.UI
 
         protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
         {
-            if (e.Image == null || e.Item.Tag as string == HeaderTag)
-                return;
-
-            var rect = new Rectangle(
-                IconX,
-                (e.Item.Height - IconSize) / 2,
-                IconSize,
-                IconSize);
-
-            e.Graphics.DrawImage(e.Image, rect);
+            // Drawn in OnRenderItemText for reliability (ShowImageMargin=false
+            // can prevent this callback from firing on some systems).
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
@@ -130,6 +122,16 @@ namespace ActivityTracker.UI
 
             if (e.Item is ToolStripSeparator)
                 return;
+
+            if (e.Item.Image != null)
+            {
+                var iconRect = new Rectangle(
+                    IconX,
+                    (e.Item.Height - IconSize) / 2,
+                    IconSize,
+                    IconSize);
+                e.Graphics.DrawImage(e.Item.Image, iconRect);
+            }
 
             var rect = new Rectangle(
                 TextX,

@@ -521,20 +521,25 @@ namespace ActivityTracker.UI
             protected override void OnPaint(PaintEventArgs e)
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
 
                 var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
                 using var path = UiStyle.RoundedRectPath(bounds, 4);
+                e.Graphics.SetClip(path);
 
-                using (var brush = new SolidBrush(
-                    _isSelected ? UiStyle.Background : UiStyle.TextSecondary))
+                // The source icons are full-color opaque PNGs; draw them directly.
+                // (Tinting fully-opaque pixels produced a solid-color block.)
+                var icon = AppIcons.Get(_iconFile);
+                e.Graphics.DrawImage(icon, 0, 0, Width, Height);
+
+                // Dim unselected icons slightly so the active tab stands out.
+                if (!_isSelected)
                 {
-                    e.Graphics.FillPath(brush, path);
+                    using var dim = new SolidBrush(Color.FromArgb(90, UiStyle.CardBackground));
+                    e.Graphics.FillRectangle(dim, bounds);
                 }
 
-                var icon = AppIcons.GetTinted(_iconFile, 12, 12,
-                    _isSelected ? UiStyle.Accent : UiStyle.CardBackground);
-                if (icon != null)
-                    e.Graphics.DrawImage(icon, 2, 2, 12, 12);
+                e.Graphics.ResetClip();
             }
         }
 
