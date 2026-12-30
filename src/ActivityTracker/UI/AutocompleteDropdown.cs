@@ -1,31 +1,37 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace ActivityTracker.UI
 {
     /// <summary>
     /// Non-activating autocomplete popup built on ToolStripDropDown so it never
-    /// steals focus from the TextBox. All keyboard navigation is driven externally
-    /// via SelectNext / SelectPrev / AcceptSelected.
+    /// steals focus from the TextBox. Styled to the page-05 Doop spec: rounded
+    /// card with a 1px border and soft shadow, 320px command popup / 300px
+    /// no-match popup with a "No matching argument — try:" header.
+    /// All keyboard navigation is driven externally via SelectNext / SelectPrev /
+    /// AcceptSelected.
     /// </summary>
     public class AutocompleteDropdown : IDisposable
     {
-#nullable enable
-
-        private const int ItemHeight = 28;
-        private const int MaxVisibleItems = 6;
-        private const int DropdownWidth = 320;
+        private const int NormalWidth = 320;
+        private const int NoMatchWidth = 300;
+        private const int NormalItemHeight = 28;
+        private const int NoMatchItemHeight = 26;
         private const int HeaderHeight = 31;   // "No matching argument — try:" row (spec)
+        private const int CornerRadius = 8;
+        private const int MaxVisibleItems = 6;
+        private const int NormalPaddingX = 8;
+        private const int NoMatchPaddingX = 10;
+        private const int HeaderPaddingX = 12;
+        private const int DescriptionGap = 6;
 
-        // We host a single ToolStripControlHost wrapping a custom-drawn ListBox
-        // inside a ToolStripDropDown so that the popup is truly non-activating.
-        private readonly ToolStripDropDown _popup;
-        private readonly ListBox _listBox;
-        private readonly Panel _headerPanel;
-        private readonly ToolStripControlHost _headerHost;
+        private readonly AutocompletePopup _popup;
+        private readonly AutocompleteContent _content;
+        private readonly ToolStripControlHost _host;
+        private List<AutocompleteSuggestion> _suggestions = new();
         private int _selectedIndex = -1;
         private bool _disposed = false;
 
@@ -33,90 +39,32 @@ namespace ActivityTracker.UI
 
         public AutocompleteDropdown()
         {
-            // --- inner ListBox (owner-drawn, no tab-stop, no focus) ---------------
-            _listBox = new ListBox
-            {
-                Font = AppFonts.Body,
-                ForeColor = UiStyle.TextPrimary,
-                BackColor = UiStyle.CardBackground,
-                BorderStyle = BorderStyle.None,
-                IntegralHeight = false,
-                DrawMode = DrawMode.OwnerDrawFixed,
-                ItemHeight = ItemHeight,
-                TabStop = false,
-                Width = DropdownWidth,
-                Height = ItemHeight  // resized dynamically
-            };
+            // One transparent, owner-drawn content surface inside the popup: the
+            // popup renderer supplies the rounded card + border, so child controls
+            // never paint square corners over it.
+            _content = new AutocompleteContent();
+            _content.SuggestionClicked += OnSuggestionClicked;
 
-            _listBox.DrawItem += OnDrawItem;
-            _listBox.MouseClick += OnMouseClick;
-
-            // --- wrap in a ToolStripControlHost so we can host it in the popup ----
-            var host = new ToolStripControlHost(_listBox)
+            _host = new ToolStripControlHost(_content)
             {
                 Padding = Padding.Empty,
                 Margin = Padding.Empty,
                 AutoSize = false,
-                Width = DropdownWidth
+                BackColor = Color.Transparent
             };
 
-            // --- optional header row ("No matching argument — try:") -----------
-            _headerPanel = new Panel
-            {
-                Width = DropdownWidth,
-                Height = HeaderHeight,
-                BackColor = UiStyle.CardBackground,
-                Visible = false
-            };
-            _headerPanel.Controls.Add(new Label
-            {
-                Text = "No matching argument — try:",
-                Font = AppFonts.Get(9.5f),
-                ForeColor = UiStyle.TextSecondary,
-                Location = new Point(12, 9),
-                Size = new Size(DropdownWidth - 24, 14),
-                TextAlign = ContentAlignment.MiddleLeft,
-                BackColor = UiStyle.CardBackground
-            });
-            _headerPanel.Paint += (s, e) =>
-            {
-                using var pen = new Pen(UiStyle.Divider, 1);
-                e.Graphics.DrawLine(pen, 0, _headerPanel.Height - 1, _headerPanel.Width, _headerPanel.Height - 1);
-            };
-            _headerHost = new ToolStripControlHost(_headerPanel)
-            {
-                Padding = Padding.Empty,
-                Margin = Padding.Empty,
-                AutoSize = false,
-                Width = DropdownWidth,
-                Height = HeaderHeight
-            };
-
-            // --- the actual non-activating popup ----------------------------------
-            _popup = new ToolStripDropDown
-            {
-                Padding = Padding.Empty,
-                AutoSize = false,
-                DropShadowEnabled = true,
-                AutoClose = false,   // we manage visibility ourselves
-                BackColor = UiStyle.CardBackground
-            };
-            _popup.Items.Add(_headerHost);   // index 0 — collapsed when unused
-            _popup.Items.Add(host);          // index 1
+            _popup = new AutocompletePopup();
+            _popup.Items.Add(_host);
 
             UiStyle.ThemeChanged += OnThemeChanged;
         }
 
         private void OnThemeChanged()
         {
-            _listBox.ForeColor = UiStyle.TextPrimary;
-            _listBox.BackColor = UiStyle.CardBackground;
+            if (_disposed) return;
             _popup.BackColor = UiStyle.CardBackground;
-            _headerPanel.BackColor = UiStyle.CardBackground;
-            foreach (Control c in _headerPanel.Controls)
-                c.BackColor = UiStyle.CardBackground;
-            _listBox.Invalidate();
-            _headerPanel.Invalidate();
+            _popup.Invalidate(true);
+            _content.Invalidate();
         }
 
         private Control? _ownerControl;
@@ -143,6 +91,7 @@ namespace ActivityTracker.UI
                 form.VisibleChanged += Gone;
             }
         }
+
         public void ShowSuggestions(List<AutocompleteSuggestion> suggestions, Point screenPosition,
             bool showNoMatchHeader = false)
         {
@@ -153,29 +102,21 @@ namespace ActivityTracker.UI
                 return;
             }
 
-            _listBox.Items.Clear();
-            foreach (var s in suggestions)
-                _listBox.Items.Add(s);
+            _suggestions = suggestions;
+            int width = showNoMatchHeader ? NoMatchWidth : NormalWidth;
+            int itemHeight = showNoMatchHeader ? NoMatchItemHeight : NormalItemHeight;
+            int paddingX = showNoMatchHeader ? NoMatchPaddingX : NormalPaddingX;
+            int headerH = showNoMatchHeader ? HeaderHeight : 0;
+            int listHeight = Math.Min(suggestions.Count, MaxVisibleItems) * itemHeight;
+            int totalHeight = headerH + listHeight;
 
             // Start with no selection — user must press ↓ to enter navigation
             _selectedIndex = -1;
-            _listBox.SelectedIndex = -1;
-
-            int visibleItems = Math.Min(suggestions.Count, MaxVisibleItems);
-            int listHeight = visibleItems * ItemHeight;
-            int headerH = showNoMatchHeader ? HeaderHeight : 0;
-
-            _headerPanel.Visible = showNoMatchHeader;
-            _headerHost.Visible = showNoMatchHeader;
-
-            _listBox.Width = DropdownWidth;
-            _listBox.Height = listHeight;
-
-            // Update host and popup sizes
-            var host = (ToolStripControlHost)_popup.Items[1];
-            host.Size = new Size(DropdownWidth, listHeight);
-            _popup.Width = DropdownWidth;
-            _popup.Height = headerH + listHeight;
+            _content.SetItems(suggestions, showNoMatchHeader, itemHeight, paddingX);
+            _content.Size = new Size(width, totalHeight);
+            _host.Size = new Size(width, totalHeight);
+            _popup.Size = new Size(width, totalHeight);
+            _popup.ApplyRegion();
 
             // Show at screen position without activating the owner form
             if (_ownerControl is { IsDisposed: false })
@@ -190,13 +131,13 @@ namespace ActivityTracker.UI
             }
         }
 
-
         public void Hide()
         {
             if (_disposed) return;
             _popup.Close(ToolStripDropDownCloseReason.CloseCalled);   // more reliable than Hide() on a dropdown
-            _listBox.Items.Clear();
+            _suggestions = new List<AutocompleteSuggestion>();
             _selectedIndex = -1;
+            _content.SetItems(_suggestions, false, NormalItemHeight, NormalPaddingX);
         }
 
         /// <summary>Move highlight down one row.</summary>
@@ -204,10 +145,9 @@ namespace ActivityTracker.UI
         {
             if (!_popup.Visible) return false;
             int next = _selectedIndex + 1;
-            if (next < _listBox.Items.Count)
+            if (next < _content.ItemCount)
             {
-                _selectedIndex = next;
-                _listBox.SelectedIndex = next;
+                SetSelectedIndex(next);
             }
             return true;
         }
@@ -219,19 +159,31 @@ namespace ActivityTracker.UI
             int prev = _selectedIndex - 1;
             if (prev >= 0)
             {
-                _selectedIndex = prev;
-                _listBox.SelectedIndex = prev;
+                SetSelectedIndex(prev);
             }
             return true;
+        }
+
+        private void SetSelectedIndex(int index)
+        {
+            _selectedIndex = index;
+            _content.SelectedIndex = index;
+        }
+
+        private void OnSuggestionClicked(int index)
+        {
+            if (index < 0 || index >= _suggestions.Count) return;
+            SetSelectedIndex(index);
+            AcceptSelected();
         }
 
         /// <summary>Accept the currently highlighted item. Returns true if one was accepted.</summary>
         public bool AcceptSelected()
         {
-            if (!_popup.Visible || _selectedIndex < 0 || _selectedIndex >= _listBox.Items.Count)
+            if (!_popup.Visible || _selectedIndex < 0 || _selectedIndex >= _suggestions.Count)
                 return false;
 
-            var suggestion = (AutocompleteSuggestion)_listBox.Items[_selectedIndex];
+            var suggestion = _suggestions[_selectedIndex];
             Hide();
             SuggestionSelected?.Invoke(suggestion);
             return true;
@@ -240,50 +192,185 @@ namespace ActivityTracker.UI
         /// <summary>True when the dropdown is visible and an item is highlighted.</summary>
         public bool HasSelection => _popup.Visible && _selectedIndex >= 0;
 
-        // ── Drawing ───────────────────────────────────────────────────────────────
+        // ── Rendering ─────────────────────────────────────────────────────────────
 
-        private void OnDrawItem(object? sender, DrawItemEventArgs e)
+        /// <summary>Non-activating popup window with the page-05 rounded card + border.</summary>
+        private sealed class AutocompletePopup : ToolStripDropDown
         {
-            if (e.Index < 0 || e.Index >= _listBox.Items.Count) return;
-
-            var suggestion = (AutocompleteSuggestion)_listBox.Items[e.Index];
-
-            bool isSelected = _selectedIndex == e.Index;
-
-            // Background
-            using var bgBrush = new SolidBrush(isSelected ? UiStyle.HoverBackground : UiStyle.CardBackground);
-            e.Graphics.FillRectangle(bgBrush, e.Bounds);
-
-            // Main text
-            using var textBrush = new SolidBrush(isSelected ? UiStyle.HoverText : UiStyle.TextPrimary);
-            using var descBrush = new SolidBrush(UiStyle.TextSecondary);
-            var font = AppFonts.Body;
-            var descFont = AppFonts.Caption;
-
-            var textRect = new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 2,
-                                         e.Bounds.Width - 16, e.Bounds.Height - 4);
-            e.Graphics.DrawString(suggestion.Text, font, textBrush, textRect);
-
-            // Description (right of main text)
-            if (!string.IsNullOrEmpty(suggestion.Description))
+            public AutocompletePopup()
             {
-                var textSize = e.Graphics.MeasureString(suggestion.Text, font);
-                int descX = textRect.X + (int)textSize.Width + 6;
-                var descRect = new Rectangle(descX, textRect.Y,
-                                             Math.Max(0, textRect.Width - (int)textSize.Width - 6),
-                                             textRect.Height);
-                e.Graphics.DrawString($"- {suggestion.Description}", descFont, descBrush, descRect);
+                Padding = Padding.Empty;
+                AutoSize = false;
+                DropShadowEnabled = true;
+                AutoClose = false;   // we manage visibility ourselves
+                BackColor = UiStyle.CardBackground;
+                Renderer = new PopupRenderer();
+            }
+
+            /// <summary>Clips the popup (and its content) to the rounded card shape.</summary>
+            public void ApplyRegion()
+            {
+                var old = Region;
+                Region = new Region(UiStyle.RoundedRectPath(
+                    new Rectangle(0, 0, Width, Height), CornerRadius));
+                old?.Dispose();
+            }
+
+            private sealed class PopupRenderer : ToolStripRenderer
+            {
+                protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+                {
+                    var bounds = new Rectangle(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+                    using (var brush = new SolidBrush(UiStyle.CardBackground))
+                    using (var path = UiStyle.RoundedRectPath(bounds, CornerRadius))
+                    {
+                        e.Graphics.FillPath(brush, path);
+                    }
+
+                    using (var pen = new Pen(UiStyle.Border, 1f))
+                    using (var path = UiStyle.RoundedRectPath(bounds, CornerRadius))
+                    {
+                        e.Graphics.DrawPath(pen, path);
+                    }
+                }
+
+                protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+                {
+                    // Border is drawn with the rounded background above.
+                }
             }
         }
 
-        private void OnMouseClick(object? sender, MouseEventArgs e)
+        /// <summary>Owner-drawn header + single-line suggestion rows.</summary>
+        private sealed class AutocompleteContent : Panel
         {
-            int idx = _listBox.IndexFromPoint(e.Location);
-            if (idx < 0) return;
+            private readonly Font _headerFont = AppFonts.Get(9.5f);
+            private List<AutocompleteSuggestion> _items = new();
+            private int _selectedIndex = -1;
+            private bool _showHeader;
+            private int _itemHeight = NormalItemHeight;
+            private int _paddingX = NormalPaddingX;
 
-            var suggestion = (AutocompleteSuggestion)_listBox.Items[idx];
-            Hide();
-            SuggestionSelected?.Invoke(suggestion);
+            public event Action<int>? SuggestionClicked;
+
+            public AutocompleteContent()
+            {
+                BackColor = Color.Transparent;
+                Margin = Padding.Empty;
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
+                         ControlStyles.DoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            }
+
+            public int ItemCount => _items.Count;
+
+            public int SelectedIndex
+            {
+                get => _selectedIndex;
+                set
+                {
+                    int clamped = Math.Max(-1, Math.Min(_items.Count - 1, value));
+                    if (clamped == _selectedIndex) return;
+                    _selectedIndex = clamped;
+                    Invalidate();
+                }
+            }
+
+            public void SetItems(List<AutocompleteSuggestion> items, bool showHeader,
+                int itemHeight, int paddingX)
+            {
+                _items = items;
+                _showHeader = showHeader;
+                _itemHeight = itemHeight;
+                _paddingX = paddingX;
+                _selectedIndex = -1;
+                Invalidate();
+            }
+
+            private int FirstRowY => _showHeader ? HeaderHeight : 0;
+
+            private int IndexFromPoint(Point p)
+            {
+                int y = p.Y - FirstRowY;
+                if (y < 0) return -1;
+                int index = y / _itemHeight;
+                return index < _items.Count ? index : -1;
+            }
+
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+                int index = IndexFromPoint(e.Location);
+                if (index >= 0) SelectedIndex = index;
+            }
+
+            protected override void OnMouseClick(MouseEventArgs e)
+            {
+                base.OnMouseClick(e);
+                int index = IndexFromPoint(e.Location);
+                if (index >= 0) SuggestionClicked?.Invoke(index);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                var g = e.Graphics;
+
+                if (_showHeader)
+                {
+                    SmoothText.Draw(g, "No matching argument — try:", _headerFont,
+                        UiStyle.TextSecondary,
+                        new RectangleF(HeaderPaddingX, 1, Width - HeaderPaddingX * 2, HeaderHeight - 2));
+
+                    using var divider = new Pen(UiStyle.Divider, 1f);
+                    g.DrawLine(divider, 1, HeaderHeight - 1, Width - 2, HeaderHeight - 1);
+                }
+
+                int availW = Width - _paddingX * 2 - 2;
+                for (int i = 0; i < _items.Count; i++)
+                {
+                    int rowY = FirstRowY + i * _itemHeight;
+                    if (rowY >= Height - 1) break;
+
+                    var suggestion = _items[i];
+                    bool isSelected = i == _selectedIndex;
+
+                    if (isSelected)
+                    {
+                        // Inset by 1px so the popup's rounded border stays visible.
+                        int fillY = Math.Max(1, rowY);
+                        int fillH = Math.Min(rowY + _itemHeight, Height - 1) - fillY;
+                        using var bgBrush = new SolidBrush(UiStyle.HoverBackground);
+                        g.FillRectangle(bgBrush, 1, fillY, Width - 2, Math.Max(0, fillH));
+                    }
+
+                    var mainFont = AppFonts.Body;
+                    int mainW = (int)Math.Min(Math.Ceiling(SmoothText.Measure(g, suggestion.Text, mainFont)), availW);
+
+                    SmoothText.Draw(g, suggestion.Text, mainFont,
+                        isSelected ? UiStyle.HoverText : UiStyle.TextPrimary,
+                        new RectangleF(_paddingX, rowY, mainW, _itemHeight));
+
+                    if (!string.IsNullOrEmpty(suggestion.Description))
+                    {
+                        int descX = _paddingX + mainW + DescriptionGap;
+                        int descW = Width - 1 - _paddingX - descX;
+                        if (descW > 0)
+                        {
+                            SmoothText.Draw(g, $"- {suggestion.Description}", AppFonts.Caption,
+                                UiStyle.TextSecondary,
+                                new RectangleF(descX, rowY, descW, _itemHeight));
+                        }
+                    }
+                }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) _headerFont.Dispose();
+                base.Dispose(disposing);
+            }
         }
 
         // ── Disposal ──────────────────────────────────────────────────────────────
@@ -294,7 +381,7 @@ namespace ActivityTracker.UI
             _disposed = true;
             UiStyle.ThemeChanged -= OnThemeChanged;
             _popup.Dispose();
-            _listBox.Dispose();
+            _content.Dispose();
         }
     }
 }

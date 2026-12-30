@@ -37,6 +37,7 @@ namespace ActivityTracker.UI
             AutoWordSelection = false;
             AcceptsTab = false;
             EnableAutoDragDrop = false;
+            BackColor = UiStyle.CardBackground;
 
             UiStyle.ThemeChanged += OnThemeChanged;
         }
@@ -49,7 +50,7 @@ namespace ActivityTracker.UI
         {
             if (IsDisposed) return;
             ForeColor = UiStyle.TextPrimary;
-            BackColor = UiStyle.BackgroundAlt;
+            BackColor = UiStyle.CardBackground;
             ApplyHighlight();
         }
 

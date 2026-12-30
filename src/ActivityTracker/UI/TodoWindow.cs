@@ -10,7 +10,7 @@ using System.Runtime.InteropServices;
 using ActivityTracker.Win32;
 using ActivityTracker.Commands;
 using System.Diagnostics;
-
+using System.Text.RegularExpressions;
 
 using Timer = System.Windows.Forms.Timer;
 
@@ -78,20 +78,21 @@ namespace ActivityTracker.UI
         private CommandInputBox? _commandInput;
         private AutocompleteDropdown? _autocompleteDropdown;
         private Panel? _commandPanel;
-        private Label? _commandPrompt;
 
         // Last command reply, rendered as an assistant card above the input
         // (spec: ✓/✕/→ icon + outcome-colored border; replaces MessageBox/toasts).
         private string? _lastReplyText;
         private string _lastReplyOutcome = "info";   // ok | info | error
-        private const int ReplyCardHeight = 36;
+        private const int ReplyCardHeight = 40;
         private const int ReplyAutoHideMs = 2000;
         private Timer? _replyTimer;
 
         // Error replies render INSIDE the command card (spec): the panel
         // grows a reply row under a divider instead of a separate card.
+        private const int ErrorPaddingX = 12;
+        private const int ErrorPaddingY = 8;
+        private const int ErrorLineHeight = 16;   // 9.5px * 1.7 line-height
         private Panel? _commandReplyRow;
-        private Label? _commandReplyLabel;
         private int _commandExtra;    // extra height of the error reply row
         private int _commandHeight;   // CommandInputHeight + _commandExtra
 
@@ -1117,6 +1118,8 @@ namespace ActivityTracker.UI
         {
             if (InvokeRequired) { BeginInvoke(OnThemeChanged); return; }
             UiStyle.RetintTree(this);
+            // Reply/command cards owner-draw their outcome colors and text.
+            Invalidate(true);
         }
 
         protected override bool ShowWithoutActivation => false;
@@ -1186,15 +1189,16 @@ namespace ActivityTracker.UI
             int contentWidth = ExpandedWidth - (NotchTopInset * 2) - (OuterPadding * 2);
 
             // Command card height depends on whether an error reply is showing.
+            // Spec: border-top divider + padding 8px 12px + 9.5px/1.7 wrapped text.
             _commandExtra = 0;
             if (_lastReplyOutcome == "error" && _lastReplyText != null)
             {
-                var f = AppFonts.Get(9.5f);
-                int lines = Math.Min(3, Math.Max(1, (int)Math.Ceiling(
-                    TextRenderer.MeasureText(_lastReplyText, f,
-                        new Size(contentWidth - 48, 0), TextFormatFlags.WordBreak).Height
-                    / (double)f.Height)));
-                _commandExtra = lines * 14 + 16;
+                using var measureBmp = new Bitmap(1, 1);
+                using var measureG = Graphics.FromImage(measureBmp);
+                var chunks = LayoutErrorText(_lastReplyText, contentWidth - ErrorPaddingX * 2, measureG);
+                int lines = Math.Min(3, Math.Max(1,
+                    chunks.Count == 0 ? 1 : chunks.Max(c => c.Line) + 1));
+                _commandExtra = ErrorPaddingY * 2 + lines * ErrorLineHeight;
             }
             _commandHeight = CommandInputHeight + _commandExtra;
 
@@ -1380,59 +1384,42 @@ namespace ActivityTracker.UI
 
         private Panel BuildReplyCard(int x, int y, int width)
         {
+            // Spec: 40px card, 12px inset, 8px gap, ✓ in status-completed,
+            // 10.5px primary reply, 8.5px secondary hint on the right.
             Color border = _lastReplyOutcome switch
             {
                 "ok" => UiStyle.StatusCompleted,
                 "error" => UiStyle.PriorityCritical,
-                _ => UiStyle.Accent
+                _ => UiStyle.ContainerBorder
             };
             string icon = _lastReplyOutcome == "ok" ? "✓"
                 : _lastReplyOutcome == "error" ? "✕" : "→";
             Color iconColor = _lastReplyOutcome == "ok" ? UiStyle.StatusCompleted
                 : _lastReplyOutcome == "error" ? UiStyle.PriorityCritical
-                : UiStyle.StatusInProgress;
+                : UiStyle.TextSecondary;
 
             var card = CreateCard(new Rectangle(x, y, width, ReplyCardHeight), border);
 
-            card.Controls.Add(new Label
+            // Owner-drawn so no child label's BackColor covers the 1px rounded
+            // border, and so secondary text uses grayscale antialiasing.
+            card.Paint += (s, e) =>
             {
-                Text = icon,
-                Font = AppFonts.SectionLabel,
-                ForeColor = iconColor,
-                Location = new Point(12, 0),
-                Size = new Size(20, ReplyCardHeight),
-                TextAlign = ContentAlignment.MiddleCenter,
-                BackColor = UiStyle.CardBackground
-            });
+                var g = e.Graphics;
+                const int Gap = 8;
+                const string hint = "reply persists in log";
 
-            // "reply persists in log" hint on the right (not on errors).
-            const string hint = "reply persists in log";
-            int hintW = _lastReplyOutcome == "error" ? 0 : 120;
-            card.Controls.Add(new Label
-            {
-                Text = _lastReplyText,
-                Font = AppFonts.Get(9.5f),
-                ForeColor = UiStyle.TextPrimary,
-                Location = new Point(34, 0),
-                Size = new Size(width - 34 - CardPadding - hintW - 8, ReplyCardHeight),
-                TextAlign = ContentAlignment.MiddleLeft,
-                AutoEllipsis = true,
-                BackColor = UiStyle.CardBackground
-            });
+                float iconW = SmoothText.Measure(g, icon, AppFonts.SectionLabel);
+                float hintW = SmoothText.Measure(g, hint, AppFonts.Caption);
+                int textX = (int)Math.Ceiling(CardPadding + iconW + Gap);
+                int hintX = (int)(width - CardPadding - hintW);
 
-            if (hintW > 0)
-            {
-                card.Controls.Add(new Label
-                {
-                    Text = hint,
-                    Font = AppFonts.Caption,
-                    ForeColor = UiStyle.TextSecondary,
-                    Location = new Point(width - CardPadding - hintW, 0),
-                    Size = new Size(hintW, ReplyCardHeight),
-                    TextAlign = ContentAlignment.MiddleRight,
-                    BackColor = UiStyle.CardBackground
-                });
-            }
+                SmoothText.Draw(g, icon, AppFonts.SectionLabel, iconColor,
+                    new RectangleF(CardPadding, 1, iconW + 2, ReplyCardHeight - 2));
+                SmoothText.Draw(g, _lastReplyText ?? string.Empty, AppFonts.Body, UiStyle.TextPrimary,
+                    new RectangleF(textX, 1, Math.Max(0, hintX - Gap - textX), ReplyCardHeight - 2));
+                SmoothText.Draw(g, hint, AppFonts.Caption, UiStyle.TextSecondary,
+                    new RectangleF(hintX, 1, hintW + 4, ReplyCardHeight - 2), StringAlignment.Far);
+            };
 
             return card;
         }
@@ -1635,74 +1622,65 @@ namespace ActivityTracker.UI
                 e.Graphics.DrawPath(pen, path);
             };
 
-            var commandPrompt = new Label
+            const string helpText = "Type /HELP for commands";
+            float helpW;
+            using (var measureBmp = new Bitmap(1, 1))
+            using (var measureG = Graphics.FromImage(measureBmp))
+                helpW = SmoothText.Measure(measureG, helpText, AppFonts.Caption);
+            int hintX = (int)(commandPanel.Width - CardPadding - helpW);
+
+            // Prompt + hint are owner-drawn inside the border (no child label
+            // can paint over the 1px rounded outline) with smooth gray text.
+            commandPanel.Paint += (s, e) =>
             {
-                Text = ">",
-                Font = AppFonts.SectionLabel,
-                ForeColor = UiStyle.TextSecondary,
-                Location = new Point(12, 8),
-                Size = new Size(20, 22),
-                TextAlign = ContentAlignment.MiddleLeft,
-                BackColor = UiStyle.CardBackground
+                var g = e.Graphics;
+                Color promptColor = _lastReplyOutcome == "error"
+                    ? UiStyle.PriorityCritical
+                    : UiStyle.TextSecondary;
+                SmoothText.Draw(g, ">", AppFonts.SectionLabel, promptColor,
+                    new RectangleF(CardPadding, 1, 20, CommandInputHeight - 2));
+                SmoothText.Draw(g, helpText, AppFonts.Caption, UiStyle.TextSecondary,
+                    new RectangleF(hintX, 1, helpW + 4, CommandInputHeight - 2), StringAlignment.Far);
             };
-            _commandPrompt = commandPrompt;
-            commandPanel.Controls.Add(commandPrompt);
 
             _commandInput = new CommandInputBox
             {
-                Location = new Point(32, 12),
-                Size = new Size(commandPanel.Width - 44, 24),
+                Location = new Point(32, 8),
+                Size = new Size(hintX - 8 - 32, 24),
                 Font = AppFonts.Body,
                 ForeColor = UiStyle.TextPrimary,
-                BackColor = UiStyle.BackgroundAlt
+                BackColor = UiStyle.CardBackground
             };
             commandPanel.Controls.Add(_commandInput);
 
-            var helpLabel = new Label
-            {
-                Text = "Type /HELP for commands",
-                Font = AppFonts.Caption,
-                ForeColor = UiStyle.TextSecondary,
-                Location = new Point(commandPanel.Width - 155, -2),
-                Size = new Size(148, 16),
-                BackColor = UiStyle.CardBackground,
-            };
-            commandPanel.Controls.Add(helpLabel);
-
-            // Error reply row — lives inside the command card under a divider
-            // (spec: critical border, ✕ icon, wrapped 9.5px text). Height is
+            // Error reply row — lives inside the command card under a full-width
+            // divider (spec: padding 8px 12px, ✕ in critical, 9.5px/1.7 wrapped
+            // text, accent-colored /COMMAND suggestions). Inset 1px on the sides
+            // so the parent card's vertical border remains visible. Height is
             // synced in RefreshContent from _commandExtra.
             _commandReplyRow = new Panel
             {
-                Location = new Point(0, CommandInputHeight),
-                Size = new Size(commandPanel.Width, 0),
+                Location = new Point(1, CommandInputHeight),
+                Size = new Size(commandPanel.Width - 2, 0),
                 BackColor = UiStyle.CardBackground,
                 Visible = false
             };
             _commandReplyRow.Paint += (s, e) =>
             {
-                using var pen = new Pen(UiStyle.Divider);
-                e.Graphics.DrawLine(pen, 12, 0, _commandReplyRow.Width - 12, 0);
+                var g = e.Graphics;
+                using (var pen = new Pen(UiStyle.Divider))
+                    g.DrawLine(pen, 0, 0, _commandReplyRow.Width, 0);
+
+                int maxWidth = _commandReplyRow.Width - ErrorPaddingX * 2;
+                foreach (var chunk in LayoutErrorText(_lastReplyText ?? string.Empty, maxWidth, g))
+                {
+                    int rowY = ErrorPaddingY + chunk.Line * ErrorLineHeight;
+                    if (rowY >= _commandReplyRow.Height) continue;
+
+                    SmoothText.Draw(g, chunk.Text, chunk.Font, chunk.Color,
+                        new RectangleF(ErrorPaddingX + chunk.X, rowY, chunk.Width + 2, ErrorLineHeight));
+                }
             };
-            _commandReplyRow.Controls.Add(new Label
-            {
-                Text = "✕",
-                Font = AppFonts.SectionLabel,
-                ForeColor = UiStyle.PriorityCritical,
-                Location = new Point(12, 8),
-                Size = new Size(18, 16),
-                BackColor = UiStyle.CardBackground
-            });
-            _commandReplyLabel = new Label
-            {
-                Font = AppFonts.Get(9.5f),
-                ForeColor = UiStyle.TextPrimary,
-                Location = new Point(36, 8),
-                Size = new Size(commandPanel.Width - 48, 0),
-                AutoSize = false,
-                BackColor = UiStyle.CardBackground
-            };
-            _commandReplyRow.Controls.Add(_commandReplyLabel);
             commandPanel.Controls.Add(_commandReplyRow);
 
             _commandInput.KeyDown += (s, e) =>
@@ -1821,10 +1799,12 @@ namespace ActivityTracker.UI
 
         private Point GetDropdownPosition()
         {
-            if (_commandInput == null) return Point.Empty;
+            if (_commandInput?.Parent == null) return Point.Empty;
 
-            var commandPanelLocation = _commandInput.Parent.PointToScreen(_commandInput.Location);
-            return new Point(commandPanelLocation.X, commandPanelLocation.Y + _commandInput.Height);
+            // Page-05 spec: popup opens 4px below the command card, aligned with
+            // the input's left edge (top: 44px on a 40px card, left: 32px).
+            var panel = _commandInput.Parent;
+            return panel.PointToScreen(new Point(_commandInput.Location.X, panel.Height + 4));
         }
 
         private void OnSuggestionSelected(AutocompleteSuggestion suggestion)
@@ -1938,18 +1918,18 @@ namespace ActivityTracker.UI
         /// </summary>
         private void SetReply(string text, string outcome)
         {
-            _lastReplyText = text
+            var normalized = text
                 .Replace("**", string.Empty)
                 .Replace("\r", string.Empty)
-                .Replace("\n", " · ")
                 .Trim();
+            // Error rows wrap onto real lines (spec); single-line reply cards
+            // collapse line breaks to a centered dot.
+            _lastReplyText = outcome == "error"
+                ? normalized
+                : normalized.Replace("\n", " · ");
             _lastReplyOutcome = outcome;
 
             // Error replies tint the command card border + prompt (spec).
-            if (_commandPrompt != null)
-                _commandPrompt.ForeColor = outcome == "error"
-                    ? UiStyle.PriorityCritical
-                    : UiStyle.TextSecondary;
             _commandPanel?.Invalidate();
 
             // Auto-dismiss: the reply card fades away after a few seconds;
@@ -1964,12 +1944,83 @@ namespace ActivityTracker.UI
                 _replyTimer = null;
                 _lastReplyText = null;
                 _lastReplyOutcome = "info";
-                if (_commandPrompt != null)
-                    _commandPrompt.ForeColor = UiStyle.TextSecondary;
                 _commandPanel?.Invalidate();
                 RefreshContent();
             };
             _replyTimer.Start();
+        }
+
+        // ── Error inline text layout (page-05 spec) ──────────────────────────────
+        // 9.5px Ubuntu Mono on a 1.7 line-height (16px), with a critical bold
+        // "✕ " prefix and accent-colored /COMMAND suggestions.
+
+        private static readonly Font ErrorTextFont = AppFonts.Get(9.5f);
+        private static readonly Font ErrorIconFont = AppFonts.Get(9.5f, FontStyle.Bold);
+        private static readonly Regex ErrorCommandRegex =
+            new(@"(/[A-Za-z]{2,}(?: [A-Za-z0-9_-]+)?)", RegexOptions.Compiled);
+
+        private sealed class ErrorChunk
+        {
+            public string Text = string.Empty;
+            public Font Font = ErrorTextFont;
+            public Color Color;
+            public int X;
+            public int Line;
+            public int Width;
+        }
+
+        private static List<ErrorChunk> LayoutErrorText(string message, int maxWidth, Graphics g)
+        {
+            var chunks = new List<ErrorChunk>();
+            if (maxWidth < 20) return chunks;
+
+            int x = 0, line = 0;
+            void AddRun(string text, Color color, Font font)
+            {
+                int i = 0;
+                while (i < text.Length)
+                {
+                    bool isSpace = char.IsWhiteSpace(text[i]);
+                    int j = i;
+                    while (j < text.Length && char.IsWhiteSpace(text[j]) == isSpace) j++;
+                    string piece = text.Substring(i, j - i);
+                    i = j;
+
+                    int w = (int)Math.Ceiling(SmoothText.Measure(g, piece, font));
+                    if (x > 0 && x + w > maxWidth)
+                    {
+                        x = 0;
+                        line++;
+                        if (isSpace) continue;
+                    }
+
+                    chunks.Add(new ErrorChunk
+                    {
+                        Text = piece,
+                        Font = font,
+                        Color = color,
+                        X = x,
+                        Line = line,
+                        Width = w
+                    });
+                    x += w;
+                }
+            }
+
+            AddRun("✕ ", UiStyle.PriorityCritical, ErrorIconFont);
+            int last = 0;
+            foreach (Match match in ErrorCommandRegex.Matches(message))
+            {
+                if (match.Index > last)
+                    AddRun(message.Substring(last, match.Index - last),
+                        UiStyle.TextPrimary, ErrorTextFont);
+                AddRun(match.Value, UiStyle.Accent, ErrorTextFont);
+                last = match.Index + match.Length;
+            }
+            if (last < message.Length)
+                AddRun(message.Substring(last), UiStyle.TextPrimary, ErrorTextFont);
+
+            return chunks;
         }
 
         /// <summary>/REMOVE confirmation card — true means the user confirmed.</summary>
@@ -2146,17 +2197,17 @@ namespace ActivityTracker.UI
             {
                 _commandPanel.Height = _commandHeight;
                 _commandPanel.Top = _expandedHeight - _commandHeight - OuterPadding;
+                // Region was built for the initial 40px height — refresh it so
+                // the grown error card isn't clipped to the command row.
+                UiStyle.ApplyRoundedRegion(_commandPanel, CardRadius);
+                _commandPanel.Invalidate();
             }
             if (_commandReplyRow != null)
             {
                 bool showError = _lastReplyOutcome == "error" && _lastReplyText != null;
                 _commandReplyRow.Visible = showError;
                 _commandReplyRow.Height = _commandExtra;
-                if (_commandReplyLabel != null)
-                {
-                    _commandReplyLabel.Text = _lastReplyText ?? string.Empty;
-                    _commandReplyLabel.Height = Math.Max(0, _commandExtra - 16);
-                }
+                _commandReplyRow.Invalidate();
             }
 
             this.Height = _expandedHeight;

@@ -556,6 +556,52 @@ namespace ActivityTracker.UI
     /// <summary>Label that always renders in <see cref="UiStyle.Accent"/>.</summary>
     internal class AccentLabel : Label { }
 
+    /// <summary>
+    /// Grayscale-antialiased text drawing for dark cards. GDI ClearType assumes a
+    /// white background, so mid-gray secondary text (#818181) turns into dark
+    /// fringes that are unreadable on #2C2C2C; AntiAlias keeps the intended color.
+    /// Also used for owner-drawn cards so no child label covers the 1px border.
+    /// </summary>
+    internal static class SmoothText
+    {
+        private static readonly StringFormat MeasureFormat = CreateFormat(StringAlignment.Near, StringTrimming.None);
+        private static readonly StringFormat LeftFormat = CreateFormat(StringAlignment.Near, StringTrimming.EllipsisCharacter);
+        private static readonly StringFormat RightFormat = CreateFormat(StringAlignment.Far, StringTrimming.EllipsisCharacter);
+        private static readonly StringFormat CenterFormat = CreateFormat(StringAlignment.Center, StringTrimming.EllipsisCharacter);
+
+        private static StringFormat CreateFormat(StringAlignment align, StringTrimming trimming)
+        {
+            var fmt = (StringFormat)StringFormat.GenericTypographic.Clone();
+            fmt.FormatFlags = StringFormatFlags.NoWrap;
+            fmt.Alignment = align;
+            fmt.LineAlignment = StringAlignment.Center;
+            fmt.Trimming = trimming;
+            return fmt;
+        }
+
+        public static float Measure(Graphics g, string text, Font font)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+            return g.MeasureString(text, font, new SizeF(10000, 1000), MeasureFormat).Width;
+        }
+
+        public static void Draw(Graphics g, string text, Font font, Color color, RectangleF bounds,
+            StringAlignment align = StringAlignment.Near)
+        {
+            if (string.IsNullOrEmpty(text) || bounds.Width <= 0 || bounds.Height <= 0) return;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+            using var brush = new SolidBrush(color);
+            var fmt = align switch
+            {
+                StringAlignment.Far => RightFormat,
+                StringAlignment.Center => CenterFormat,
+                _ => LeftFormat
+            };
+            g.DrawString(text, font, brush, bounds, fmt);
+        }
+    }
+
     internal static class WindowsTheme
     {
         private const string RegistryKeyPath =
