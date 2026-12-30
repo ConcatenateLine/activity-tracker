@@ -92,7 +92,6 @@ namespace ActivityTracker.UI
         private const int ErrorPaddingX = 12;
         private const int ErrorPaddingY = 8;
         private const int ErrorLineHeight = 16;   // 9.5px * 1.7 line-height
-        private Panel? _commandReplyRow;
         private int _commandExtra;    // extra height of the error reply row
         private int _commandHeight;   // CommandInputHeight + _commandExtra
 
@@ -1195,7 +1194,10 @@ namespace ActivityTracker.UI
             {
                 using var measureBmp = new Bitmap(1, 1);
                 using var measureG = Graphics.FromImage(measureBmp);
-                var chunks = LayoutErrorText(_lastReplyText, contentWidth - ErrorPaddingX * 2, measureG);
+                const int iconGap = 8;
+                float iconW = SmoothText.Measure(measureG, "✕", ErrorIconFont);
+                int textX = ErrorPaddingX + (int)Math.Ceiling(iconW) + iconGap;
+                var chunks = LayoutErrorText(_lastReplyText, contentWidth - textX - ErrorPaddingX, measureG);
                 int lines = Math.Min(3, Math.Max(1,
                     chunks.Count == 0 ? 1 : chunks.Max(c => c.Line) + 1));
                 _commandExtra = ErrorPaddingY * 2 + lines * ErrorLineHeight;
@@ -1609,18 +1611,6 @@ namespace ActivityTracker.UI
             };
             _commandPanel = commandPanel;
             UiStyle.ApplyRoundedRegion(commandPanel, CardRadius);
-            commandPanel.Paint += (s, e) =>
-            {
-                // Error replies tint the whole command card critical (spec).
-                var borderColor = _lastReplyOutcome == "error"
-                    ? UiStyle.PriorityCritical
-                    : UiStyle.ContainerBorder;
-                using var pen = new Pen(borderColor, ContainerBorderWidth);
-                using var path = UiStyle.RoundedRectPath(
-                    new Rectangle(0, 0, commandPanel.Width - 1, commandPanel.Height - 1), CardRadius);
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                e.Graphics.DrawPath(pen, path);
-            };
 
             const string helpText = "Type /HELP for commands";
             float helpW;
@@ -1629,18 +1619,53 @@ namespace ActivityTracker.UI
                 helpW = SmoothText.Measure(measureG, helpText, AppFonts.Caption);
             int hintX = (int)(commandPanel.Width - CardPadding - helpW);
 
-            // Prompt + hint are owner-drawn inside the border (no child label
-            // can paint over the 1px rounded outline) with smooth gray text.
+            // Paint rounded border + fill first (filled paths keep the border
+            // color crisp; a 1px stroke at the region edge gets clipped), then
+            // draw prompt + hint and any inline error row with smooth text.
             commandPanel.Paint += (s, e) =>
             {
                 var g = e.Graphics;
-                Color promptColor = _lastReplyOutcome == "error"
-                    ? UiStyle.PriorityCritical
-                    : UiStyle.TextSecondary;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                bool isError = _lastReplyOutcome == "error" && _lastReplyText != null && _commandExtra > 0;
+                var border = isError ? UiStyle.PriorityCritical : UiStyle.ContainerBorder;
+                using (var outer = UiStyle.RoundedRectPath(
+                    new Rectangle(0, 0, commandPanel.Width - 1, commandPanel.Height - 1), CardRadius))
+                using (var inner = UiStyle.RoundedRectPath(
+                    new Rectangle(1, 1, commandPanel.Width - 3, commandPanel.Height - 3), Math.Max(0, CardRadius - 1)))
+                using (var borderBrush = new SolidBrush(border))
+                using (var bgBrush = new SolidBrush(UiStyle.CardBackground))
+                {
+                    g.FillPath(borderBrush, outer);
+                    g.FillPath(bgBrush, inner);
+                }
+
+                Color promptColor = isError ? UiStyle.PriorityCritical : UiStyle.TextSecondary;
                 SmoothText.Draw(g, ">", AppFonts.SectionLabel, promptColor,
                     new RectangleF(CardPadding, 1, 20, CommandInputHeight - 2));
                 SmoothText.Draw(g, helpText, AppFonts.Caption, UiStyle.TextSecondary,
                     new RectangleF(hintX, 1, helpW + 4, CommandInputHeight - 2), StringAlignment.Far);
+
+                if (!isError) return;
+
+                // Full-width divider inside the card border.
+                using (var pen = new Pen(UiStyle.Divider))
+                    g.DrawLine(pen, 1, CommandInputHeight, commandPanel.Width - 2, CommandInputHeight);
+
+                const int iconGap = 8;
+                float iconW = SmoothText.Measure(g, "✕", ErrorIconFont);
+                int textX = ErrorPaddingX + (int)Math.Ceiling(iconW) + iconGap;
+                int maxWidth = commandPanel.Width - 2 - textX - ErrorPaddingX;
+
+                SmoothText.Draw(g, "✕", ErrorIconFont, UiStyle.PriorityCritical,
+                    new RectangleF(1 + ErrorPaddingX, CommandInputHeight + ErrorPaddingY, iconW + 2, ErrorLineHeight));
+
+                foreach (var chunk in LayoutErrorText(_lastReplyText!, maxWidth, g))
+                {
+                    int rowY = CommandInputHeight + ErrorPaddingY + chunk.Line * ErrorLineHeight;
+                    if (rowY + ErrorLineHeight > commandPanel.Height - 1) continue;
+                    SmoothText.Draw(g, chunk.Text, chunk.Font, chunk.Color,
+                        new RectangleF(1 + textX + chunk.X, rowY, chunk.Width + 2, ErrorLineHeight));
+                }
             };
 
             _commandInput = new CommandInputBox
@@ -1652,36 +1677,6 @@ namespace ActivityTracker.UI
                 BackColor = UiStyle.CardBackground
             };
             commandPanel.Controls.Add(_commandInput);
-
-            // Error reply row — lives inside the command card under a full-width
-            // divider (spec: padding 8px 12px, ✕ in critical, 9.5px/1.7 wrapped
-            // text, accent-colored /COMMAND suggestions). Inset 1px on the sides
-            // so the parent card's vertical border remains visible. Height is
-            // synced in RefreshContent from _commandExtra.
-            _commandReplyRow = new Panel
-            {
-                Location = new Point(1, CommandInputHeight),
-                Size = new Size(commandPanel.Width - 2, 0),
-                BackColor = UiStyle.CardBackground,
-                Visible = false
-            };
-            _commandReplyRow.Paint += (s, e) =>
-            {
-                var g = e.Graphics;
-                using (var pen = new Pen(UiStyle.Divider))
-                    g.DrawLine(pen, 0, 0, _commandReplyRow.Width, 0);
-
-                int maxWidth = _commandReplyRow.Width - ErrorPaddingX * 2;
-                foreach (var chunk in LayoutErrorText(_lastReplyText ?? string.Empty, maxWidth, g))
-                {
-                    int rowY = ErrorPaddingY + chunk.Line * ErrorLineHeight;
-                    if (rowY >= _commandReplyRow.Height) continue;
-
-                    SmoothText.Draw(g, chunk.Text, chunk.Font, chunk.Color,
-                        new RectangleF(ErrorPaddingX + chunk.X, rowY, chunk.Width + 2, ErrorLineHeight));
-                }
-            };
-            commandPanel.Controls.Add(_commandReplyRow);
 
             _commandInput.KeyDown += (s, e) =>
             {
@@ -2007,7 +2002,6 @@ namespace ActivityTracker.UI
                 }
             }
 
-            AddRun("✕ ", UiStyle.PriorityCritical, ErrorIconFont);
             int last = 0;
             foreach (Match match in ErrorCommandRegex.Matches(message))
             {
@@ -2202,13 +2196,8 @@ namespace ActivityTracker.UI
                 UiStyle.ApplyRoundedRegion(_commandPanel, CardRadius);
                 _commandPanel.Invalidate();
             }
-            if (_commandReplyRow != null)
-            {
-                bool showError = _lastReplyOutcome == "error" && _lastReplyText != null;
-                _commandReplyRow.Visible = showError;
-                _commandReplyRow.Height = _commandExtra;
-                _commandReplyRow.Invalidate();
-            }
+            // Error row is drawn inside _commandPanel.Paint (no child panel, so
+            // nothing covers the rounded border).
 
             this.Height = _expandedHeight;
             UiStyle.ApplyNotchContainerRegion(this, NotchTopInset, NotchTopCurveDepth, MaxExpandedRadius);
@@ -2257,11 +2246,19 @@ namespace ActivityTracker.UI
             UiStyle.ApplyRoundedRegion(card, CardRadius);
             card.Paint += (s, e) =>
             {
-                using var pen = new Pen(borderColor ?? UiStyle.ContainerBorder, ContainerBorderWidth);
-                using var path = UiStyle.RoundedRectPath(
+                // Paint border as a filled rounded rect + inner fill so the color
+                // isn't clipped away by the control region (a 1px stroked edge was).
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var border = borderColor ?? UiStyle.ContainerBorder;
+                using var outer = UiStyle.RoundedRectPath(
                     new Rectangle(0, 0, card.Width - 1, card.Height - 1), CardRadius);
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                e.Graphics.DrawPath(pen, path);
+                using var inner = UiStyle.RoundedRectPath(
+                    new Rectangle(1, 1, card.Width - 3, card.Height - 3), Math.Max(0, CardRadius - 1));
+                using (var borderBrush = new SolidBrush(border))
+                    g.FillPath(borderBrush, outer);
+                using (var bgBrush = new SolidBrush(UiStyle.CardBackground))
+                    g.FillPath(bgBrush, inner);
             };
 
             return card;
