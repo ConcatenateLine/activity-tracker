@@ -1625,19 +1625,10 @@ namespace ActivityTracker.UI
             commandPanel.Paint += (s, e) =>
             {
                 var g = e.Graphics;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
                 bool isError = _lastReplyOutcome == "error" && _lastReplyText != null && _commandExtra > 0;
                 var border = isError ? UiStyle.PriorityCritical : UiStyle.ContainerBorder;
-                using (var outer = UiStyle.RoundedRectPath(
-                    new Rectangle(0, 0, commandPanel.Width - 1, commandPanel.Height - 1), CardRadius))
-                using (var inner = UiStyle.RoundedRectPath(
-                    new Rectangle(1, 1, commandPanel.Width - 3, commandPanel.Height - 3), Math.Max(0, CardRadius - 1)))
-                using (var borderBrush = new SolidBrush(border))
-                using (var bgBrush = new SolidBrush(UiStyle.CardBackground))
-                {
-                    g.FillPath(borderBrush, outer);
-                    g.FillPath(bgBrush, inner);
-                }
+                UiStyle.PaintCardSurface(g, commandPanel.Width, commandPanel.Height, CardRadius,
+                    border, UiStyle.CardBackground);
 
                 Color promptColor = isError ? UiStyle.PriorityCritical : UiStyle.TextSecondary;
                 SmoothText.Draw(g, ">", AppFonts.SectionLabel, promptColor,
@@ -2246,19 +2237,8 @@ namespace ActivityTracker.UI
             UiStyle.ApplyRoundedRegion(card, CardRadius);
             card.Paint += (s, e) =>
             {
-                // Paint border as a filled rounded rect + inner fill so the color
-                // isn't clipped away by the control region (a 1px stroked edge was).
-                var g = e.Graphics;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                var border = borderColor ?? UiStyle.ContainerBorder;
-                using var outer = UiStyle.RoundedRectPath(
-                    new Rectangle(0, 0, card.Width - 1, card.Height - 1), CardRadius);
-                using var inner = UiStyle.RoundedRectPath(
-                    new Rectangle(1, 1, card.Width - 3, card.Height - 3), Math.Max(0, CardRadius - 1));
-                using (var borderBrush = new SolidBrush(border))
-                    g.FillPath(borderBrush, outer);
-                using (var bgBrush = new SolidBrush(UiStyle.CardBackground))
-                    g.FillPath(bgBrush, inner);
+                UiStyle.PaintCardSurface(e.Graphics, card.Width, card.Height, CardRadius,
+                    borderColor ?? UiStyle.ContainerBorder, UiStyle.CardBackground);
             };
 
             return card;

@@ -150,6 +150,27 @@ namespace ActivityTracker.UI
         }
 
         /// <summary>
+        /// Paints a rounded card surface: border-colored outer fill, background
+        /// inner fill, then an inset stroke to keep the border crisp on dark
+        /// backgrounds (a plain 1px edge stroke gets eaten by the control region).
+        /// </summary>
+        public static void PaintCardSurface(Graphics g, int width, int height, int radius,
+            Color borderColor, Color backgroundColor)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var outer = RoundedRectPath(new Rectangle(0, 0, width - 1, height - 1), radius);
+            using var inner = RoundedRectPath(new Rectangle(1, 1, width - 3, height - 3), Math.Max(0, radius - 1));
+            using (var borderBrush = new SolidBrush(borderColor))
+                g.FillPath(borderBrush, outer);
+            using (var bgBrush = new SolidBrush(backgroundColor))
+                g.FillPath(bgBrush, inner);
+
+            // Reinforce the edge so the border color reads clearly.
+            using var pen = new Pen(borderColor, 1f) { Alignment = PenAlignment.Inset };
+            g.DrawPath(pen, outer);
+        }
+
+        /// <summary>
         /// Applies a rounded region to the given form, disposing the
         /// previous region to avoid leaking GDI handles.
         /// </summary>
