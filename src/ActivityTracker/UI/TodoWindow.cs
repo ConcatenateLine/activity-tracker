@@ -201,17 +201,18 @@ namespace ActivityTracker.UI
 
             // Vertical cursor: every section flows from the measured height
             // of the one above it (single-line title reproduces the old layout).
+            bool hasTimeline = todo.DueDate.HasValue;
             int cy = 34;
             int badgeY = cy + titleH + 8;
             int tlY = badgeY + 18 + 12;          // badges + gap
             int barY = tlY + 20;
             int labelY = tlY + 32;
             int tilesY = tlY + 56;
-            int afterTiles = tilesY + 48 + 8;
+            int afterTimeline = hasTimeline ? (tilesY + 48 + 8) : tlY;
 
-            int descHeaderY = afterTiles;
-            int descY = hasDescription ? descHeaderY + 16 : afterTiles;
-            int afterDesc = hasDescription ? descY + descH + 12 : afterTiles;
+            int descHeaderY = afterTimeline;
+            int descY = hasDescription ? descHeaderY + 16 : afterTimeline;
+            int afterDesc = hasDescription ? descY + descH + 12 : afterTimeline;
 
             int notesHeaderY = afterDesc;
             int ny = notesHeaderY + 16;
@@ -261,86 +262,84 @@ namespace ActivityTracker.UI
                     bx, badgeY, null);
             }
  
-            // Timeline
-            card.Controls.Add(MakeLabel("TIMELINE", FontSmall, UiStyle.TextSecondary,
-                new Rectangle(pad, tlY, inner, 16)));
- 
-            int third = inner / 3;
-            card.Controls.Add(MakeLabel("Created " + TodoMetrics.FormatDate(todo.CreatedDate), FontSmall,
-                UiStyle.TextSecondary, new Rectangle(pad, labelY, third, 16)));
- 
-            if (todo.DueDate.HasValue && timing.ElapsedFraction.HasValue)
+            // Timeline (shown only when the task has a due date).
+            if (hasTimeline)
             {
-                Color barColor = UiStyle.StatusInProgress;
-                if (completed)
-                    barColor = (timing.DaysEarlyLate ?? 0) >= 0 ? UiStyle.StatusCompleted : UiStyle.PriorityCritical;
-                else if ((timing.DaysToDue ?? 0) < 0)
-                    barColor = UiStyle.PriorityCritical;
- 
-                card.Controls.Add(MakeBar(new Rectangle(pad, barY, inner, 8),
-                    Math.Min(1.0, timing.ElapsedFraction.Value), barColor));
- 
-                card.Controls.Add(MakeLabel("Due " + TodoMetrics.FormatDate(todo.DueDate.Value), FontSmall,
+                card.Controls.Add(MakeLabel("TIMELINE", FontSmall, UiStyle.TextSecondary,
+                    new Rectangle(pad, tlY, inner, 16)));
+
+                int third = inner / 3;
+                card.Controls.Add(MakeLabel("Created " + TodoMetrics.FormatDate(todo.CreatedDate), FontSmall,
+                    UiStyle.TextSecondary, new Rectangle(pad, labelY, third, 16)));
+
+                if (timing.ElapsedFraction.HasValue)
+                {
+                    Color barColor = UiStyle.StatusInProgress;
+                    if (completed)
+                        barColor = (timing.DaysEarlyLate ?? 0) >= 0 ? UiStyle.StatusCompleted : UiStyle.PriorityCritical;
+                    else if ((timing.DaysToDue ?? 0) < 0)
+                        barColor = UiStyle.PriorityCritical;
+
+                    card.Controls.Add(MakeBar(new Rectangle(pad, barY, inner, 8),
+                        Math.Min(1.0, timing.ElapsedFraction.Value), barColor));
+                }
+
+                card.Controls.Add(MakeLabel("Due " + TodoMetrics.FormatDate(todo.DueDate!.Value), FontSmall,
                     UiStyle.TextSecondary, new Rectangle(pad + third * 2, labelY, third, 16),
                     ContentAlignment.MiddleRight));
-            }
-            else
-            {
-                card.Controls.Add(MakeLabel("No due date", FontSmall, UiStyle.TextSecondary,
-                    new Rectangle(pad + third * 2, labelY, third, 16), ContentAlignment.MiddleRight));
-            }
- 
-            if (completed && todo.CompletedDate.HasValue)
-            {
-                card.Controls.Add(MakeLabel("Completed " + TodoMetrics.FormatDate(todo.CompletedDate.Value), FontSmall,
-                    UiStyle.StatusCompleted, new Rectangle(pad + third, labelY, third, 16),
-                    ContentAlignment.MiddleCenter));
-            }
- 
-            // Tiles: age/duration · planned · remaining/result
-            string t1v, t1c, t2v, t2c, t3v, t3c;
-            Color t3color = UiStyle.TextPrimary;
- 
-            if (completed)
-            {
-                t1v = timing.Duration.HasValue ? TodoMetrics.Human(timing.Duration.Value) : "—";
-                t1c = "took";
-            }
-            else
-            {
-                t1v = timing.Age.HasValue ? TodoMetrics.Human(timing.Age.Value) : "—";
-                t1c = archived ? "age" : "open for";
-            }
- 
-            t2v = timing.Planned.HasValue ? TodoMetrics.Human(timing.Planned.Value) : "—";
-            t2c = "planned";
- 
-            if (completed)
-            {
-                if (timing.DaysEarlyLate is int diff)
+
+                if (completed && todo.CompletedDate.HasValue)
                 {
-                    if (diff > 0)      { t3v = $"{diff} d"; t3c = "early"; t3color = UiStyle.StatusCompleted; }
-                    else if (diff == 0) { t3v = "On time";   t3c = "finished on the due day"; t3color = UiStyle.StatusCompleted; }
-                    else               { t3v = $"{-diff} d"; t3c = "late"; t3color = UiStyle.PriorityCritical; }
+                    card.Controls.Add(MakeLabel("Completed " + TodoMetrics.FormatDate(todo.CompletedDate.Value), FontSmall,
+                        UiStyle.StatusCompleted, new Rectangle(pad + third, labelY, third, 16),
+                        ContentAlignment.MiddleCenter));
+                }
+
+                // Tiles: age/duration · planned · remaining/result
+                string t1v, t1c, t2v, t2c, t3v, t3c;
+                Color t3color = UiStyle.TextPrimary;
+
+                if (completed)
+                {
+                    t1v = timing.Duration.HasValue ? TodoMetrics.Human(timing.Duration.Value) : "—";
+                    t1c = "took";
+                }
+                else
+                {
+                    t1v = timing.Age.HasValue ? TodoMetrics.Human(timing.Age.Value) : "—";
+                    t1c = archived ? "age" : "open for";
+                }
+
+                t2v = timing.Planned.HasValue ? TodoMetrics.Human(timing.Planned.Value) : "—";
+                t2c = "planned";
+
+                if (completed)
+                {
+                    if (timing.DaysEarlyLate is int diff)
+                    {
+                        if (diff > 0)      { t3v = $"{diff} d"; t3c = "early"; t3color = UiStyle.StatusCompleted; }
+                        else if (diff == 0) { t3v = "On time";   t3c = "finished on the due day"; t3color = UiStyle.StatusCompleted; }
+                        else               { t3v = $"{-diff} d"; t3c = "late"; t3color = UiStyle.PriorityCritical; }
+                    }
+                    else { t3v = "—"; t3c = "no due date"; }
+                }
+                else if (archived)
+                {
+                    t3v = "—"; t3c = "archived";
+                }
+                else if (timing.DaysToDue is int left)
+                {
+                    if (left > 0)       { t3v = $"{left} d"; t3c = "left"; }
+                    else if (left == 0) { t3v = "Today";     t3c = "due"; t3color = UiStyle.PriorityMedium; }
+                    else                { t3v = $"{-left} d"; t3c = "overdue"; t3color = UiStyle.PriorityCritical; }
                 }
                 else { t3v = "—"; t3c = "no due date"; }
+
+                int tileW = (inner - 16) / 3;
+                AddTile(card, pad, tilesY, tileW, t1v, t1c, UiStyle.TextPrimary);
+                AddTile(card, pad + tileW + 8, tilesY, tileW, t2v, t2c, UiStyle.TextPrimary);
+                AddTile(card, pad + (tileW + 8) * 2, tilesY, tileW, t3v, t3c, t3color);
             }
-            else if (archived)
-            {
-                t3v = "—"; t3c = "archived";
-            }
-            else if (timing.DaysToDue is int left)
-            {
-                if (left > 0)       { t3v = $"{left} d"; t3c = "left"; }
-                else if (left == 0) { t3v = "Today";     t3c = "due"; t3color = UiStyle.PriorityMedium; }
-                else                { t3v = $"{-left} d"; t3c = "overdue"; t3color = UiStyle.PriorityCritical; }
-            }
-            else { t3v = "—"; t3c = "no due date"; }
- 
-            int tileW = (inner - 16) / 3;
-            AddTile(card, pad, tilesY, tileW, t1v, t1c, UiStyle.TextPrimary);
-            AddTile(card, pad + tileW + 8, tilesY, tileW, t2v, t2c, UiStyle.TextPrimary);
-            AddTile(card, pad + (tileW + 8) * 2, tilesY, tileW, t3v, t3c, t3color);
  
             // Description (wraps up to 8 lines, full text — height pre-measured)
             if (hasDescription)
@@ -998,7 +997,7 @@ namespace ActivityTracker.UI
                 var track = new Rectangle(0, 0, bar.Width - 1, bar.Height - 1);
                 int radius = Math.Max(1, track.Height / 2);
  
-                using (var trackBrush = new SolidBrush(UiStyle.BackgroundAlt))
+                using (var trackBrush = new SolidBrush(UiStyle.HoverBackground))
                 using (var trackPath = UiStyle.RoundedRectPath(track, radius))
                     g.FillPath(trackBrush, trackPath);
  
@@ -2385,7 +2384,7 @@ namespace ActivityTracker.UI
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 var track = new Rectangle(0, 0, bar.Width - 1, bar.Height - 1);
 
-                using (var trackBrush = new SolidBrush(UiStyle.BackgroundAlt))
+                using (var trackBrush = new SolidBrush(UiStyle.HoverBackground))
                 using (var trackPath = UiStyle.RoundedRectPath(track, track.Height / 2))
                     g.FillPath(trackBrush, trackPath);
 
