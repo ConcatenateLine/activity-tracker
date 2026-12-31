@@ -320,7 +320,7 @@ namespace ActivityTracker.UI.Resume
                         break;
                     case BlockKind.Bullet:
                         y = WrapStyled(block.Text, width, ListLineHeight, y, 16,
-                            new Run { Text = "•  ", Font = _bulletFont, Color = UiStyle.Accent });
+                            new Run { Text = "\u2022 ", Font = _bulletFont, Color = UiStyle.Accent });
                         break;
                     case BlockKind.Numbered:
                         y = WrapStyled(block.Text, width, ListLineHeight, y, 18,
@@ -341,7 +341,7 @@ namespace ActivityTracker.UI.Resume
             int innerH = codeLines.Length * lineH + pad * 2;
 
             // Reserve a background/border strip as a synthetic "line" isn't
-            // practical — draw it during paint via a marker line.
+            // practical \u2014 draw it during paint via a marker line.
             var marker = new Line { Height = innerH, Y = blockTop };
             marker.Runs.Add(new Run { Text = "\0CODEBLOCK", Font = _codeFont, Color = Color.Transparent });
             _lines.Add(marker);

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 #nullable enable
 using System.Collections.Generic;
@@ -10,11 +10,11 @@ using ActivityTracker.Database;
 namespace ActivityTracker.UI.Resume
 {
     /// <summary>
-    /// Copies tab: clipboard history as flat rows ("[HH:mm:ss] preview") â€”
+    /// Copies tab: clipboard history as flat rows ("[HH:mm:ss] preview") \u00E2\u20AC\u201D
     /// the spec shows no day grouping here, just divider-separated rows in a
     /// fixed-size pager. Shared DATE+TIME sidebar filters and search; the
     /// selected row gets the spec's rounded hover-box treatment and
-    /// double-click or the "â§‰ Copy" action re-copies the raw text.
+    /// double-click or the " Copy" action re-copies the raw text.
     /// </summary>
     internal sealed class CopiesSurface : ResumeSurface
     {
@@ -37,7 +37,7 @@ namespace ActivityTracker.UI.Resume
         private System.Windows.Forms.Timer? _flashTimer;
 
         public CopiesSurface(SQLiteDatabase database)
-            : base(chrome: true, searchPlaceholder: "âŒ• Search copiesâ€¦")
+            : base(chrome: true, searchPlaceholder: "\u2315 Search copies\u2026")
         {
             foreach (var copy in database.GetRecentCopyActions(FetchLimit))
             {
@@ -81,7 +81,7 @@ namespace ActivityTracker.UI.Resume
             foreach (Control c in Surface.Controls)
                 if (c is Panel) c.BringToFront();
 
-            // The spec's copies header shows the "â§‰ Copy" action instead of a
+            // The spec's copies header shows the " Copy" action instead of a
             // count label; the count lives in the pager hint.
             CountLabel.Visible = false;
 
@@ -103,7 +103,7 @@ namespace ActivityTracker.UI.Resume
 
             const int maxLength = 100;
             return collapsed.Length > maxLength
-                ? collapsed.Substring(0, maxLength) + "â€¦"
+                ? collapsed.Substring(0, maxLength) + "\u2026"
                 : collapsed;
         }
 
@@ -134,13 +134,13 @@ namespace ActivityTracker.UI.Resume
         {
             if (_actionLabel == null) return;
 
-            _actionLabel.Text = "âœ“ Copied";
+            _actionLabel.Text = "Copied";
             _flashTimer?.Stop();
             _flashTimer?.Dispose();
             _flashTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             _flashTimer.Tick += (s, e) =>
             {
-                _actionLabel.Text = "â§‰ Copy";
+                _actionLabel.Text = " Copy";
                 _flashTimer?.Stop();
             };
             _flashTimer.Start();
@@ -155,7 +155,7 @@ namespace ActivityTracker.UI.Resume
 
             int pages = Math.Max(1, (int)Math.Ceiling(_filtered.Count / (double)PageSize));
             ReportCount(_filtered.Count);
-            Pager.SetHint($"{_filtered.Count} items Â· double-click copies full text");
+            Pager.SetHint($"{_filtered.Count} items \u00B7 double-click copies full text");
 
             if (_filtered.Count == 0)
             {
@@ -163,7 +163,7 @@ namespace ActivityTracker.UI.Resume
                 Pager.SetPages(1, 0);
                 ShowEmpty(
                     "No clipboard copies match the current filters.",
-                    "Clipboard history is empty â€” copy something and it lands here within seconds.");
+                    "Clipboard history is empty \u2014 copy something and it lands here within seconds.");
                 return;
             }
 
@@ -252,4 +252,5 @@ namespace ActivityTracker.UI.Resume
         }
     }
 }
+
 

@@ -82,7 +82,7 @@ namespace ActivityTracker.UI.Resume
             // Footer hint pinned to the rail bottom (spec: margin-top:auto).
             var hint = new SecondaryLabel
             {
-                Text = "Topics classify notes automatically — click a chip to filter the list.",
+                Text = "Topics classify notes automatically \u2014 click a chip to filter the list.",
                 Font = AppFonts.Get(8.5f),
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(2, Height - 46),

@@ -42,7 +42,7 @@ namespace ActivityTracker.UI.Resume
 
         public string SearchText => SearchBox.Text;
 
-        public ResumeSurface(bool chrome = true, string searchPlaceholder = "Search…")
+        public ResumeSurface(bool chrome = true, string searchPlaceholder = "Search\u2026")
         {
             _chrome = chrome;
             _searchPlaceholder = searchPlaceholder;
@@ -94,7 +94,7 @@ namespace ActivityTracker.UI.Resume
 
             ActionLabel = new AccentLabel
             {
-                Text = "⧉ Copy",
+                Text = "\u29C9 Copy",
                 Font = AppFonts.Get(10f),
                 ForeColor = UiStyle.Accent,
                 TextAlign = ContentAlignment.MiddleRight,

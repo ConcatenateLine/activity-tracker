@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 #nullable enable
 using System.Collections.Generic;
@@ -47,7 +47,7 @@ namespace ActivityTracker.UI.Resume
         private readonly BufferedListBox _list;
 
         public ActivitiesSurface(SQLiteDatabase database)
-            : base(chrome: true, searchPlaceholder: "âŒ• Search activitiesâ€¦")
+            : base(chrome: true, searchPlaceholder: "\u2315 Search activities\u2026")
         {
             LoadData(database);
 
@@ -87,7 +87,7 @@ namespace ActivityTracker.UI.Resume
 
             CountLabel.Visible = true;
 
-            Pager.SetHint("pages = day groups Â· search + sidebar filters");
+            Pager.SetHint("pages = day groups \u00B7 search + sidebar filters");
 
             RefreshContent();
         }
@@ -101,7 +101,7 @@ namespace ActivityTracker.UI.Resume
                 {
                     Timestamp = app.Timestamp,
                     Kind = ActivityKind.App,
-                    Text = $"{app.AppName} â€” {title}"
+                    Text = $"{app.AppName} \u2014 {title}"
                 });
             }
 
@@ -153,7 +153,7 @@ namespace ActivityTracker.UI.Resume
                 Pager.SetPages(1, 0);
                 ShowEmpty(
                     "No activity matches the current filters.",
-                    "No window or command activity recorded yet â€” start working and entries appear here automatically.");
+                    "No window or command activity recorded yet \u2014 start working and entries appear here automatically.");
                 return;
             }
 
@@ -257,4 +257,5 @@ namespace ActivityTracker.UI.Resume
         }
     }
 }
+
 

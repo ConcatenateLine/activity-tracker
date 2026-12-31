@@ -1,4 +1,4 @@
-﻿namespace ActivityTracker.UI.Resume
+namespace ActivityTracker.UI.Resume
 {
     internal sealed class BufferedListBox : System.Windows.Forms.ListBox
     {

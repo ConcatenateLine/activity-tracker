@@ -8,7 +8,7 @@ using System.Windows.Forms;
 namespace ActivityTracker.UI.Resume
 {
     /// <summary>
-    /// Footer pager for Resume surfaces: "‹ Prev  1 2 3 … N  Next ›" plus an
+    /// Footer pager for Resume surfaces: "\u2039 Prev  1 2 3 \u2026 N  Next \u203A" plus an
     /// optional right-aligned hint. Labels size to their text for the spec's
     /// compact number row; page buttons are rebuilt whenever the page count
     /// changes and clicking raises <see cref="PageChanged"/>.
@@ -33,11 +33,11 @@ namespace ActivityTracker.UI.Resume
             BackColor = Color.Transparent;
             DoubleBuffered = true;
 
-            _prevLabel = CreateLabel("‹ Prev");
+            _prevLabel = CreateLabel("\u2039 Prev");
             _prevLabel.Click += (s, e) => GoToPage(CurrentPage - 1);
             Controls.Add(_prevLabel);
 
-            _nextLabel = CreateLabel("Next ›");
+            _nextLabel = CreateLabel("Next \u203A");
             _nextLabel.Click += (s, e) => GoToPage(CurrentPage + 1);
             Controls.Add(_nextLabel);
 
@@ -75,7 +75,7 @@ namespace ActivityTracker.UI.Resume
             _pageLabels.Clear();
 
             // Pages to show: all when few, otherwise a window around current
-            // with "…" markers inline where pages are elided.
+            // with "\u2026" markers inline where pages are elided.
             var pages = new List<int>();
             if (PageCount <= 7)
             {
@@ -97,7 +97,7 @@ namespace ActivityTracker.UI.Resume
                 Label label;
                 if (page == -1)
                 {
-                    label = CreateLabel("…", ContentAlignment.MiddleCenter);
+                    label = CreateLabel("\u2026", ContentAlignment.MiddleCenter);
                 }
                 else
                 {
@@ -138,7 +138,7 @@ namespace ActivityTracker.UI.Resume
         }
 
         /// <summary>
-        /// Re-applies colors after a theme switch — RetintTree flattens every
+        /// Re-applies colors after a theme switch \u2014 RetintTree flattens every
         /// SecondaryLabel to TextSecondary, so the current page's primary
         /// highlight has to be restored here.
         /// </summary>

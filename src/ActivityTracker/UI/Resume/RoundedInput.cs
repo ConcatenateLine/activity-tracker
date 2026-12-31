@@ -9,7 +9,7 @@ namespace ActivityTracker.UI.Resume
     /// <summary>
     /// Rounded, bordered text input matching the spec's search/filter fields.
     /// A Panel paints the themed fill + anti-aliased border while a
-    /// padding-inset borderless TextBox handles editing — native TextBox
+    /// padding-inset borderless TextBox handles editing \u2014 native TextBox
     /// painting can't draw the rounded outline itself. Theme-live through
     /// UiStyle.ThemeChanged; UiStyle.RetintTree skips the inner TextBox.
     /// </summary>

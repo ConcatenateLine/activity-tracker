@@ -10,7 +10,7 @@ namespace ActivityTracker.UI.Resume
 {
     /// <summary>
     /// Log tab sidebar per the page-04 spec: a TYPE section (All / Commands /
-    /// Replies / Errors chips — Errors tinted PriorityCritical) and a DATE
+    /// Replies / Errors chips \u2014 Errors tinted PriorityCritical) and a DATE
     /// section with FROM/TO inputs only (no preset chips), plus the
     /// explanatory footer hint pinned to the rail bottom.
     /// </summary>
@@ -53,7 +53,7 @@ namespace ActivityTracker.UI.Resume
             const int panelHeight = 320;
             var hint = new SecondaryLabel
             {
-                Text = "Every command run in the Tasks window is logged here as a chat exchange — bubble = your command, row = the reply.",
+                Text = "Every command run in the Tasks window is logged here as a chat exchange \u2014 bubble = your command, row = the reply.",
                 Font = AppFonts.Get(8.5f),
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(2, panelHeight - 56),

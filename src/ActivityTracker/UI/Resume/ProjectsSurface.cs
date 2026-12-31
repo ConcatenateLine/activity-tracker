@@ -13,9 +13,9 @@ namespace ActivityTracker.UI.Resume
     /// <summary>
     /// Projects tab per the page-04 spec: a Gantt chart of every task grouped
     /// into project lanes ("+project" plus a "No project" lane). Bars span
-    /// start→due in the status color; overdue tails render critical, done
+    /// start\u2192due in the status color; overdue tails render critical, done
     /// tasks fade and strike through. Clicking a task row expands an inline
-    /// detail card; a legend and "N tasks · M projects" footer close it out.
+    /// detail card; a legend and "N tasks \u00B7 M projects" footer close it out.
     ///
     /// Range presets (This week / 2 weeks / Month / All) set the visible
     /// window; STATUS chips multi-toggle which statuses appear. Bar start is
@@ -69,7 +69,7 @@ namespace ActivityTracker.UI.Resume
         private int _scrollY;
 
         public ProjectsSurface(SQLiteDatabase database)
-            : base(chrome: true, searchPlaceholder: "⌕ Search tasks…")
+            : base(chrome: true, searchPlaceholder: "\u2315 Search tasks\u2026")
         {
             _database = database;
             LoadData();
@@ -96,8 +96,8 @@ namespace ActivityTracker.UI.Resume
             foreach (Control c in Surface.Controls)
                 if (c is Panel && c != _canvas) c.BringToFront();
 
-            // Footer strip (pager zone): "N tasks · M projects" left,
-            // guidance right — the gantt has no pages.
+            // Footer strip (pager zone): "N tasks \u00B7 M projects" left,
+            // guidance right \u2014 the gantt has no pages.
             Pager.Visible = false;
             _footerCount = new SecondaryLabel
             {
@@ -108,7 +108,7 @@ namespace ActivityTracker.UI.Resume
             };
             _footerHint = new SecondaryLabel
             {
-                Text = "bar = start → due · click a row for detail",
+                Text = "bar = start \u2192 due \u00B7 click a row for detail",
                 Font = AppFonts.Get(9f),
                 ForeColor = UiStyle.TextSecondary,
                 AutoSize = true,
@@ -133,7 +133,7 @@ namespace ActivityTracker.UI.Resume
         }
 
         /// <summary>
-        /// Selectable panel so it can take focus — WinForms only delivers
+        /// Selectable panel so it can take focus \u2014 WinForms only delivers
         /// WM_MOUSEWHEEL to the focused control, so the gantt needs to be
         /// clickable-focusable for scroll to work.
         /// </summary>
@@ -226,7 +226,7 @@ namespace ActivityTracker.UI.Resume
             int projectCount = _groups.Count(g => g.Project != null);
             int noProject = _groups.Any(g => g.Project == null) ? 1 : 0;
             CountLabel.Text = $"{filtered.Count} task{(filtered.Count == 1 ? "" : "s")}";
-            _footerCount.Text = $"{filtered.Count} task{(filtered.Count == 1 ? "" : "s")} · " +
+            _footerCount.Text = $"{filtered.Count} task{(filtered.Count == 1 ? "" : "s")} \u00B7 " +
                 $"{projectCount} project{(projectCount == 1 ? "" : "s")}" +
                 (noProject > 0 ? " + no project" : string.Empty);
             LayoutFooter();
@@ -237,7 +237,7 @@ namespace ActivityTracker.UI.Resume
                 _contentHeight = 0;
                 ShowEmpty(
                     "No tasks match the current filters.",
-                    "No tasks yet — add one with /ADD and it appears here as a bar.");
+                    "No tasks yet \u2014 add one with /ADD and it appears here as a bar.");
             }
             else
             {
@@ -297,7 +297,7 @@ namespace ActivityTracker.UI.Resume
                 {
                     Project = group.Key,
                     Label = group.Key == null
-                        ? "No project · tasks without +project"
+                        ? "No project \u00B7 tasks without +project"
                         : "+" + group.Key
                 };
                 g.Tasks.AddRange(group.OrderBy(t => BarStart(t)).ThenBy(t => t.ShortKey));
@@ -413,7 +413,7 @@ namespace ActivityTracker.UI.Resume
             try
             {
                 var notes = _database.GetTodoNotes(shortKey);
-                notes.Reverse(); // DB returns ASC — show newest first
+                notes.Reverse(); // DB returns ASC \u2014 show newest first
                 return notes;
             }
             catch { return new List<TodoNote>(); }
@@ -428,7 +428,7 @@ namespace ActivityTracker.UI.Resume
 
         /// <summary>
         /// Positions every element of the expanded detail card so measure and
-        /// draw can't disagree. Chips/tags flow left→right and wrap to a
+        /// draw can't disagree. Chips/tags flow left\u2192right and wrap to a
         /// second line when the row is narrow; the title ellipsizes only
         /// within the space left of the right-aligned dates.
         /// </summary>
@@ -467,7 +467,7 @@ namespace ActivityTracker.UI.Resume
 
             // Right-aligned dates reserve their width on line 1.
             L.DatesText = $"Created {BarStart(t):MMM d}" +
-                (t.DueDate.HasValue ? $" → Due {t.DueDate.Value:MMM d}" : string.Empty);
+                (t.DueDate.HasValue ? $" \u2192 Due {t.DueDate.Value:MMM d}" : string.Empty);
             L.DatesW = TextRenderer.MeasureText(L.DatesText, smallFont).Width;
             int lineRight = cardX + cardW - 10 - L.DatesW - 8;
 
@@ -526,7 +526,7 @@ namespace ActivityTracker.UI.Resume
 
             // Notes stack: "NOTES" header + each note word-wrapped into up
             // to 3 lines (newest first, capped) + a "+N earlier" overflow
-            // line — vertical, never clipped mid-glyph.
+            // line \u2014 vertical, never clipped mid-glyph.
             int contentBottom = descTop + descLines * L.LineH;
             if (_expandedNotes.Count > 0)
             {
@@ -624,12 +624,12 @@ namespace ActivityTracker.UI.Resume
 
         private void DrawHeader(Graphics g, int w)
         {
-            // Title: "DEC 22 → JAN 11 · 4 PROJECTS + NO PROJECT"
+            // Title: "DEC 22 \u2192 JAN 11 \u00B7 4 PROJECTS + NO PROJECT"
             string range = $"{_rangeStart:MMM d}".ToUpperInvariant() +
-                $" → {_rangeEnd:MMM d}".ToUpperInvariant();
+                $" \u2192 {_rangeEnd:MMM d}".ToUpperInvariant();
             int projectCount = _groups.Count(gp => gp.Project != null);
             bool hasNoProject = _groups.Any(gp => gp.Project == null);
-            string title = $"{range} · {projectCount} PROJECT{(projectCount == 1 ? "" : "S")}" +
+            string title = $"{range} \u00B7 {projectCount} PROJECT{(projectCount == 1 ? "" : "S")}" +
                 (hasNoProject ? " + NO PROJECT" : string.Empty);
 
             using var titleFont = AppFonts.Get(8.5f, FontStyle.Bold);
@@ -664,7 +664,7 @@ namespace ActivityTracker.UI.Resume
 
             int done = group.DoneCount, total = group.Tasks.Count;
             int pct = total == 0 ? 0 : (int)Math.Round(100.0 * done / total);
-            string meta = $"{done}/{total} done · {pct}%";
+            string meta = $"{done}/{total} done \u00B7 {pct}%";
             using var metaFont = AppFonts.Get(8.5f);
             var metaSize = TextRenderer.MeasureText(meta, metaFont);
             int metaX = w - metaSize.Width - 6;
@@ -673,7 +673,7 @@ namespace ActivityTracker.UI.Resume
             Color nameColor = group.Project == null
                 ? UiStyle.TextSecondary
                 : UiStyle.ProjectTag;
-            // Name gets everything left of the progress meta — ellipsized,
+            // Name gets everything left of the progress meta \u2014 ellipsized,
             // full text available via the hover tooltip.
             TextRenderer.DrawText(g, group.Label, nameFont,
                 new Rectangle(4, y + 4, Math.Max(20, metaX - 14), 14),
@@ -692,7 +692,7 @@ namespace ActivityTracker.UI.Resume
             int cy = y + (row.Height - 12) / 2;
 
             // ---- label column: key + priority dot + title ----
-            // Key width is measured per row — keys are PREFIX+NNN and can
+            // Key width is measured per row \u2014 keys are PREFIX+NNN and can
             // run well past 3 chars, so a fixed column clips them.
             using var keyFont = AppFonts.Get(9f, FontStyle.Bold);
             int keyW = Math.Min(110,
@@ -769,7 +769,7 @@ namespace ActivityTracker.UI.Resume
                     }
                 }
 
-                // ◇ due-date diamond at the bar's due end.
+                // \u25C7 due-date diamond at the bar's due end.
                 DrawDiamond(g, Math.Min(dueX, PlotLeft + PlotWidth), cy, UiStyle.TextSecondary);
             }
             else
@@ -821,7 +821,7 @@ namespace ActivityTracker.UI.Resume
             using var chipFont = AppFonts.Get(8f, FontStyle.Bold);
             using var smallFont = AppFonts.Get(8.5f);
 
-            // Line 1: **KEY** title … dates (right)
+            // Line 1: **KEY** title \u2026 dates (right)
             TextRenderer.DrawText(g, t.ShortKey, boldFont,
                 new Rectangle(L.KeyX, L.KeyY, L.KeyW, 14), UiStyle.TextPrimary,
                 TextFormatFlags.Left | TextFormatFlags.NoPadding);
@@ -854,7 +854,7 @@ namespace ActivityTracker.UI.Resume
             }
 
             // Description (up to L.DescLines wrapped lines at the real font
-            // line height — 11px guesses clip glyphs mid-character).
+            // line height \u2014 11px guesses clip glyphs mid-character).
             if (L.DescLines > 0 && !string.IsNullOrWhiteSpace(t.Description))
             {
                 TextRenderer.DrawText(g, t.Description!, smallFont,
@@ -888,7 +888,7 @@ namespace ActivityTracker.UI.Resume
                         else
                         {
                             if (i == 0)
-                                TextRenderer.DrawText(g, "•", smallFont,
+                                TextRenderer.DrawText(g, "\u2022", smallFont,
                                     new Point(L.DescX, ly), UiStyle.TextSecondary,
                                     TextFormatFlags.NoPadding);
                             TextRenderer.DrawText(g, block.Lines[i], smallFont, lineRect,
@@ -905,11 +905,11 @@ namespace ActivityTracker.UI.Resume
                 ? $"planned {(t.DueDate.Value - BarStart(t)).TotalHours:F0} h"
                 : "no due date";
             int noteCount = _expandedNotes.Count;
-            string meta = $"🕓 open {openDays} d · {planned} · {noteCount} note{(noteCount == 1 ? "" : "s")}";
+            string meta = $"\u00B7 open {openDays} d \u00B7 {planned} \u00B7 {noteCount} note{(noteCount == 1 ? "" : "s")}";
             TextRenderer.DrawText(g, meta, smallFont,
                 new Rectangle(L.DescX, L.MetaY, L.DescW / 2, 12), UiStyle.TextSecondary,
                 TextFormatFlags.Left | TextFormatFlags.NoPadding);
-            string hint = $"/SHOW {t.ShortKey} opens full detail · click row to collapse";
+            string hint = $"/SHOW {t.ShortKey} opens full detail \u00B7 click row to collapse";
             var hintSize = TextRenderer.MeasureText(hint, smallFont);
             TextRenderer.DrawText(g, hint, smallFont,
                 new Rectangle(card.Right - hintSize.Width - 10, L.MetaY, hintSize.Width + 4, 12),
@@ -967,9 +967,9 @@ namespace ActivityTracker.UI.Resume
                     case RowKind.Task when row.Task != null:
                     {
                         var t = row.Task;
-                        text = $"{t.ShortKey} — {t.Title}\n" +
-                            $"{t.Status} · {t.Priority}" +
-                            (string.IsNullOrEmpty(t.Project) ? "" : $" · +{t.Project}") +
+                        text = $"{t.ShortKey} \u2014 {t.Title}\n" +
+                            $"{t.Status} \u00B7 {t.Priority}" +
+                            (string.IsNullOrEmpty(t.Project) ? "" : $" \u00B7 +{t.Project}") +
                             (t.DueDate.HasValue ? $"\nDue {t.DueDate.Value:MMM d}" : "");
                         break;
                     }
@@ -1017,3 +1017,4 @@ namespace ActivityTracker.UI.Resume
         }
     }
 }
+

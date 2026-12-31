@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 #nullable enable
 using System.Collections.Generic;
@@ -12,7 +12,7 @@ namespace ActivityTracker.UI.Resume
 {
     /// <summary>
     /// Notes tab: master-detail layout per the page-04 spec. Left = 238px
-    /// card list (rounded note previews + "Today 14:32 Â· #topic" meta),
+    /// card list (rounded note previews + "Today 14:32 \u00B7 #topic" meta),
     /// right = detail pane with NOTE DETAIL header, derived title, meta line
     /// and a rendered-markdown body. Sidebar TOPICS chips filter by the
     /// auto-classified topic; search matches title + body; the pager slices
@@ -83,9 +83,9 @@ namespace ActivityTracker.UI.Resume
         private bool _suppressSelectionChanged;
 
         public NotesSurface(SQLiteDatabase database)
-            : base(chrome: true, searchPlaceholder: "âŒ• Search notesâ€¦")
+            : base(chrome: true, searchPlaceholder: "\u2315 Search notes\u2026")
         {
-            // Split-pane tabs draw their own surfaces â€” the shared card
+            // Split-pane tabs draw their own surfaces - the shared card
             // chrome stays off.
             Surface.BackColor = Color.Transparent;
             _drawSurfaceChrome = false;
@@ -193,7 +193,7 @@ namespace ActivityTracker.UI.Resume
 
             _copyAction = new AccentLabel
             {
-                Text = "â§‰ Copy",
+                Text = "Copy",
                 Font = AppFonts.Get(10f),
                 ForeColor = UiStyle.Accent,
                 TextAlign = ContentAlignment.MiddleRight,
@@ -253,7 +253,7 @@ namespace ActivityTracker.UI.Resume
             };
             var footerText = new SecondaryLabel
             {
-                Text = "Rendered markdown Â· raw source on hover Â· â§‰ copies raw text",
+                Text = "Rendered markdown \u00B7 raw source on hover \u00B7 Copy copies raw text",
                 Font = AppFonts.Get(8.5f),
                 ForeColor = UiStyle.TextSecondary,
                 Dock = DockStyle.Fill,
@@ -264,11 +264,11 @@ namespace ActivityTracker.UI.Resume
             footer.Controls.Add(footerLine);
             _detailPanel.Controls.Add(footer);
 
-            // Collapse/expand rail: Â« collapses the detail pane to a slim
+            // Collapse/expand rail: \u00C2\u00AB collapses the detail pane to a slim
             // strip so the card list can use the full width.
             _collapseBtn = new SecondaryLabel
             {
-                Text = "Â»",
+                Text = "\u2039",
                 Font = AppFonts.Get(11f, FontStyle.Bold),
                 ForeColor = UiStyle.TextSecondary,
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -280,7 +280,7 @@ namespace ActivityTracker.UI.Resume
 
             _expandBtn = new SecondaryLabel
             {
-                Text = "Â«",
+                Text = "\u203A",
                 Font = AppFonts.Get(11f, FontStyle.Bold),
                 ForeColor = UiStyle.TextSecondary,
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -304,7 +304,7 @@ namespace ActivityTracker.UI.Resume
             CountLabel.Visible = true;
             ActionLabel.Visible = false;
 
-            Pager.SetHint("filter by topic Â· select a note to read it in full Â· double-click copies");
+            Pager.SetHint("filter by topic \u00B7 select a note to read it in full \u00B7 double-click copies");
 
             Surface.Controls.Add(_listPanel);
             Surface.Controls.Add(_detailPanel);
@@ -417,7 +417,7 @@ namespace ActivityTracker.UI.Resume
                 if (line.Length == 0) continue;
 
                 const int max = 60;
-                return line.Length > max ? line.Substring(0, max).TrimEnd() + "â€¦" : line;
+                return line.Length > max ? line.Substring(0, max).TrimEnd() + "\u00E2\u20AC\u00A6" : line;
             }
             return "(empty note)";
         }
@@ -444,7 +444,7 @@ namespace ActivityTracker.UI.Resume
 
             string collapsed = sb.ToString();
             const int max = 160;
-            return collapsed.Length > max ? collapsed.Substring(0, max) + "â€¦" : collapsed;
+            return collapsed.Length > max ? collapsed.Substring(0, max) + "\u00E2\u20AC\u00A6" : collapsed;
         }
 
         private static string FormatStamp(DateTime t)
@@ -617,7 +617,7 @@ namespace ActivityTracker.UI.Resume
                 _list.Items.Clear();
                 ShowEmpty(
                     "No notes match the current filters.",
-                    "No notes yet â€” press N or use the tray menu to add one.");
+                    "No notes yet \u2014 press N or use the tray menu to add one.");
                 ClearDetail();
                 return;
             }
@@ -669,13 +669,13 @@ namespace ActivityTracker.UI.Resume
 
             _detailTitle.Text = item.Title;
 
-            // Meta: "Today 14:32:08 Â· via hotkey N Â·" followed by one
+            // Meta: "Today 14:32:08 \u00B7 via hotkey N \u00B7" followed by one
             // colored label per tag ("#deploy #security" in the spec).
             string meta = FormatStampFull(item.Timestamp);
             if (item.Source.Length > 0)
-                meta += " Â· via " + item.Source;
+                meta += " \u00B7 via " + item.Source;
             if (item.Tags.Count > 0)
-                meta += " Â·";
+                meta += " \u00B7";
             _detailMeta.Text = meta + "  ";
 
             int metaW = TextRenderer.MeasureText(_detailMeta.Text, AppFonts.Get(9f)).Width;
@@ -722,7 +722,7 @@ namespace ActivityTracker.UI.Resume
             _rawTip.SetToolTip(_detailPanel, string.Empty);
         }
 
-        /// <summary>Copies the selected note's raw markdown (detail â§‰ or double-click).</summary>
+        /// <summary>Copies the selected note's raw markdown (detail Copy or double-click).</summary>
         public void CopySelected()
         {
             var item = SelectedItem();
@@ -741,13 +741,13 @@ namespace ActivityTracker.UI.Resume
 
         private void FlashCopied()
         {
-            _copyAction.Text = "âœ“ Copied";
+            _copyAction.Text = "Copied";
             _flashTimer?.Stop();
             _flashTimer?.Dispose();
             _flashTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             _flashTimer.Tick += (s, e) =>
             {
-                _copyAction.Text = "â§‰ Copy";
+                _copyAction.Text = " Copy";
                 _flashTimer?.Stop();
             };
             _flashTimer.Start();
@@ -759,7 +759,7 @@ namespace ActivityTracker.UI.Resume
 
         /// <summary>
         /// Wrapped line count for a card preview. Measure and draw MUST share
-        /// this â€” if they disagree the ListBox clips whatever overflows the
+        /// this - if they disagree the ListBox clips whatever overflows the
         /// measured item height (that was cutting the meta row).
         /// </summary>
         private static int PreviewLines(NoteItem item, int width)
@@ -827,7 +827,7 @@ namespace ActivityTracker.UI.Resume
                 TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.Top | TextFormatFlags.NoPadding);
 
             // Meta line flows directly under the preview (spec margin-top:3):
-            // "Today 14:32 Â· #deploy" (first tag only).
+            // "Today 14:32 \u00B7 #deploy" (first tag only).
             int metaY = y + lines * PreviewFontHeight + MetaGap;
             string stamp = FormatStamp(item.Timestamp);
             string stampMeta = item.Tags.Count > 0 ? stamp + " \u00B7" : stamp;
@@ -849,4 +849,5 @@ namespace ActivityTracker.UI.Resume
         }
     }
 }
+
 

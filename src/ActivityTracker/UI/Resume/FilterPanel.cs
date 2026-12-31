@@ -364,7 +364,7 @@ namespace ActivityTracker.UI.Resume
 
         /// <summary>
         /// FlowLayoutPanel is a ScrollableControl, which lacks
-        /// SupportsTransparentBackColor — opting in lets the chip wrap show
+        /// SupportsTransparentBackColor \u2014 opting in lets the chip wrap show
         /// the sidebar's card color through instead of throwing.
         /// </summary>
         private sealed class TransparentFlowPanel : FlowLayoutPanel

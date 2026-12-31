@@ -10,7 +10,7 @@ namespace ActivityTracker.UI.Resume
 {
     /// <summary>
     /// Projects tab sidebar per the page-04 spec: a RANGE section
-    /// (This week / 2 weeks / Month / All — single select, "2 weeks" default)
+    /// (This week / 2 weeks / Month / All \u2014 single select, "2 weeks" default)
     /// and a STATUS section of multi-toggle chips (In progress / Todo / Done)
     /// whose selected fill is the matching status color, plus the legend
     /// footer hint pinned to the rail bottom.
@@ -59,7 +59,7 @@ namespace ActivityTracker.UI.Resume
             const int panelHeight = 320;
             var hint = new SecondaryLabel
             {
-                Text = "bar = start → due\n│ = today · ◇ = due date",
+                Text = "bar = start \u2192 due\n\u2502 = today \u00B7 \u25C7 = due date",
                 Font = AppFonts.Get(8f),
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(2, panelHeight - 40),
