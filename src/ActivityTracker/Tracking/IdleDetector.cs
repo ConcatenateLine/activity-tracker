@@ -76,6 +76,9 @@ namespace ActivityTracker.Tracking
         {
             try
             {
+                if (!_settings.ShowResumeNotification)
+                    return;
+
                 var recentWork = _database.GetRecentAppActivity(4)
                     .Select(a => new ActivityTracker.UI.ResumeNotification.ActivityItem(
                         $"{a.AppName} - {Migration.UnprotectTitle(a.TitleEncrypted)}",
@@ -92,13 +95,20 @@ namespace ActivityTracker.Tracking
                         c.Text, c.Timestamp, ActivityTracker.UI.ResumeNotification.ActivityKind.Copy))
                     .ToList();
 
-                int awayMinutes = _idleStartedAt == DateTime.MinValue
-                    ? 0
-                    : Math.Max(1, (int)(DateTime.Now - _idleStartedAt).TotalMinutes);
+                DateTime awayStartedAt = _idleStartedAt;
+                if (_settings.AwayTimeSource == ResumeAwayTimeSource.LastInput)
+                {
+                    // "Last input" uses the OS-reported idle duration (keyboard/mouse).
+                    // This can differ slightly from the detector's idle-start timestamp.
+                    var idleTime = Win32Interop.GetSystemIdleTime();
+                    awayStartedAt = DateTime.Now - idleTime;
+                }
+                if (awayStartedAt == DateTime.MinValue)
+                    awayStartedAt = DateTime.Now;
 
                 ActivityTracker.UI.ResumeNotification.ShowSingle(
                     recentWork, recentNotes, recentCopies,
-                    $"away {awayMinutes} min",
+                    awayStartedAt,
                     onViewAll: () => ActivityTracker.UI.ResumeWindow.ShowSingle(_database));
             }
             catch (Exception ex)

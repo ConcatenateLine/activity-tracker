@@ -7,11 +7,19 @@ using System.Windows.Forms;
 
 namespace ActivityTracker
 {
+    public enum ResumeAwayTimeSource
+    {
+        IdleStart,
+        LastInput
+    }
+
     public class AppSettings
     {
         public int IdleThresholdMinutes { get; set; } = 3;
         public bool StartWithWindows { get; set; } = false;
         public bool TrackClipboard { get; set; } = true;
+        public bool ShowResumeNotification { get; set; } = true;
+        public ResumeAwayTimeSource AwayTimeSource { get; set; } = ResumeAwayTimeSource.IdleStart;
 
         public static string DataDirectory => SettingsDirectory;
 
@@ -36,6 +44,9 @@ namespace ActivityTracker
                     {
                         settings.IdleThresholdMinutes = Math.Clamp(settings.IdleThresholdMinutes, 1, 120);
                         settings.StartWithWindows = IsRegisteredForStartup();
+                        // Enum deserializes to default when missing/invalid in older settings files.
+                        if (!Enum.IsDefined(typeof(ResumeAwayTimeSource), settings.AwayTimeSource))
+                            settings.AwayTimeSource = ResumeAwayTimeSource.IdleStart;
                         return settings;
                     }
                 }

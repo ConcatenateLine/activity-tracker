@@ -16,7 +16,7 @@ namespace ActivityTracker.UI
     public class SettingsForm : Form
     {
         private const int FormWidth = 536;
-        private const int FormHeight = 660;
+        private const int FormHeight = 760;
         private const int PadX = 20;
         private const int PadTop = 18;
         private const int KeyColW = 132;
@@ -27,7 +27,11 @@ namespace ActivityTracker.UI
 
         private Label? _idleValue;
         private CheckRow? _clipboardCheck;
+        private CheckRow? _resumeCheck;
         private CheckRow? _startupCheck;
+        private OptionChip? _awayIdleStartOption;
+        private OptionChip? _awayLastInputOption;
+        private Label? _awaySourceHint;
         private Panel? _errorBanner;
         private Panel? _bodyPanel;
         private Panel? _dimOverlay;
@@ -39,11 +43,13 @@ namespace ActivityTracker.UI
         private int _bodyBaseY;
         private int _bodyErrorY;
         private int _idleMinutes;
+        private ResumeAwayTimeSource _awayTimeSource;
 
         public SettingsForm(AppSettings settings)
         {
             _settings = settings;
             _idleMinutes = Math.Clamp(settings.IdleThresholdMinutes, 1, 120);
+            _awayTimeSource = settings.AwayTimeSource;
             _dbPath = System.IO.Path.Combine(AppSettings.DataDirectory, "activity.db");
 
             Text = "Activity Tracker Settings";
@@ -174,6 +180,45 @@ namespace ActivityTracker.UI
                 AppFonts.Caption, UiStyle.TextSecondary,
                 new Rectangle(PadX + KeyColW, y + RowH + 2, innerW - KeyColW, 30)));
             y += RowH + 34;
+
+            _resumeCheck = new CheckRow("Show resume notification after idle", _settings.ShowResumeNotification);
+            _resumeCheck.SetBounds(PadX + KeyColW + 2, y, innerW - KeyColW - 2, RowH);
+            _resumeCheck.CheckedChanged += (s, e) => UpdateAwaySourceEnabled();
+            body.Controls.Add(_resumeCheck);
+            body.Controls.Add(KeyLabel("Resume", y + 6));
+            body.Controls.Add(MakeLabel("When you return after being idle, show the resume notch with recent activity.",
+                AppFonts.Caption, UiStyle.TextSecondary,
+                new Rectangle(PadX + KeyColW, y + RowH + 2, innerW - KeyColW, 30)));
+            y += RowH + 34;
+
+            body.Controls.Add(KeyLabel("Away time", y + 6));
+            _awayIdleStartOption = new OptionChip("Idle start", 110);
+            _awayIdleStartOption.Location = new Point(PadX + KeyColW, y + 2);
+            _awayIdleStartOption.Click += (s, e) => SetAwayTimeSource(ResumeAwayTimeSource.IdleStart);
+            body.Controls.Add(_awayIdleStartOption);
+
+            _awayLastInputOption = new OptionChip("Last input (OS)", 128);
+            _awayLastInputOption.Location = new Point(PadX + KeyColW + 118, y + 2);
+            _awayLastInputOption.Click += (s, e) => SetAwayTimeSource(ResumeAwayTimeSource.LastInput);
+            body.Controls.Add(_awayLastInputOption);
+
+            _awaySourceHint = MakeLabel(AwaySourceHintText(_awayTimeSource), AppFonts.Caption, UiStyle.TextSecondary,
+                new Rectangle(PadX + KeyColW, y + RowH + 4, innerW - KeyColW, 30));
+            body.Controls.Add(_awaySourceHint);
+
+            var previewLink = MakeLabel("Preview notification", AppFonts.Caption, UiStyle.Accent,
+                new Rectangle(PadX + KeyColW, y + RowH + 44, 120, 16));
+            previewLink.Cursor = Cursors.Hand;
+            previewLink.MouseEnter += (s, e) => previewLink.Font = new Font(previewLink.Font, FontStyle.Underline);
+            previewLink.MouseLeave += (s, e) => previewLink.Font = AppFonts.Caption;
+            previewLink.Click += (s, e) => ShowPreviewNotification();
+            body.Controls.Add(previewLink);
+            body.Controls.Add(MakeLabel("Shows a test resume notch using the selected away-time source.",
+                AppFonts.Caption, UiStyle.TextSecondary,
+                new Rectangle(PadX + KeyColW + 126, y + RowH + 44, innerW - KeyColW - 126, 30)));
+
+            y += RowH + 76;
+            UpdateAwaySourceUi();
 
             y += 8;
             body.Controls.Add(MakeDivider(PadX, y, innerW));
@@ -355,6 +400,8 @@ namespace ActivityTracker.UI
         {
             _settings.IdleThresholdMinutes = _idleMinutes;
             _settings.TrackClipboard = _clipboardCheck?.Checked ?? true;
+            _settings.ShowResumeNotification = _resumeCheck?.Checked ?? true;
+            _settings.AwayTimeSource = _awayTimeSource;
             _settings.StartWithWindows = _startupCheck?.Checked ?? false;
 
             if (_settings.Save(out var error))
@@ -462,6 +509,64 @@ namespace ActivityTracker.UI
             return b;
         }
 
+        private void SetAwayTimeSource(ResumeAwayTimeSource source)
+        {
+            _awayTimeSource = source;
+            UpdateAwaySourceUi();
+        }
+
+        private void UpdateAwaySourceUi()
+        {
+            if (_awayIdleStartOption != null)
+                _awayIdleStartOption.Selected = _awayTimeSource == ResumeAwayTimeSource.IdleStart;
+            if (_awayLastInputOption != null)
+                _awayLastInputOption.Selected = _awayTimeSource == ResumeAwayTimeSource.LastInput;
+            if (_awaySourceHint != null)
+                _awaySourceHint.Text = AwaySourceHintText(_awayTimeSource);
+            UpdateAwaySourceEnabled();
+        }
+
+        private void UpdateAwaySourceEnabled()
+        {
+            bool enabled = _resumeCheck?.Checked ?? true;
+            if (_awayIdleStartOption != null) _awayIdleStartOption.EnabledChip = enabled;
+            if (_awayLastInputOption != null) _awayLastInputOption.EnabledChip = enabled;
+            if (_awaySourceHint != null) _awaySourceHint.ForeColor = enabled ? UiStyle.TextSecondary : UiStyle.Border;
+        }
+
+        private static string AwaySourceHintText(ResumeAwayTimeSource source)
+        {
+            return source == ResumeAwayTimeSource.LastInput
+                ? "Uses the OS last keyboard/mouse input time (GetLastInputInfo). The away timer starts from that moment."
+                : "Uses when Activity Tracker detected you became idle (after the idle threshold). The away timer starts from that moment.";
+        }
+
+        private void ShowPreviewNotification()
+        {
+            DateTime awayStartedAt = _awayTimeSource == ResumeAwayTimeSource.LastInput
+                ? DateTime.Now - ActivityTracker.Win32.Win32Interop.GetSystemIdleTime()
+                : DateTime.Now - TimeSpan.FromMinutes(Math.Max(1, _idleMinutes));
+
+            if (awayStartedAt == DateTime.MinValue)
+                awayStartedAt = DateTime.Now;
+
+            var now = DateTime.Now;
+            var work = new[]
+            {
+                new ResumeNotification.ActivityItem("ActivityTracker - Settings", now.AddMinutes(-2), ResumeNotification.ActivityKind.Work)
+            };
+            var notes = new[]
+            {
+                new ResumeNotification.ActivityItem("Preview note: away timer source = " + _awayTimeSource, now.AddMinutes(-1), ResumeNotification.ActivityKind.Note)
+            };
+            var copies = new[]
+            {
+                new ResumeNotification.ActivityItem("Preview copy item", now.AddSeconds(-30), ResumeNotification.ActivityKind.Copy)
+            };
+
+            ResumeNotification.ShowSingle(work, notes, copies, awayStartedAt);
+        }
+
         private static Panel KbdChip(string text, int x, int y, int w, bool center = false)
         {
             var chip = new Panel
@@ -487,17 +592,98 @@ namespace ActivityTracker.UI
             return chip;
         }
 
-        /// <summary>Spec checkbox: 14px rounded box, accent fill + ✓ when on.</summary>
+        /// <summary>Selectable option chip used for small enum choices in settings.</summary>
+        private sealed class OptionChip : Panel
+        {
+            private readonly string _label;
+            private bool _selected;
+            private bool _enabledChip = true;
+            private bool _hover;
+
+            public bool Selected
+            {
+                get => _selected;
+                set { _selected = value; Invalidate(); }
+            }
+
+            public bool EnabledChip
+            {
+                get => _enabledChip;
+                set { _enabledChip = value; Cursor = value ? Cursors.Hand : Cursors.Default; Invalidate(); }
+            }
+
+            public OptionChip(string label, int width)
+            {
+                _label = label;
+                Size = new Size(width, 26);
+                Cursor = Cursors.Hand;
+                BackColor = Color.Transparent;
+                MouseEnter += (s, e) => { _hover = true; Invalidate(); };
+                MouseLeave += (s, e) => { _hover = false; Invalidate(); };
+            }
+
+            protected override void OnClick(EventArgs e)
+            {
+                if (!_enabledChip) return;
+                base.OnClick(e);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+                using var path = UiStyle.RoundedRectPath(rect, 6);
+
+                Color bg;
+                Color border;
+                Color fg;
+                if (!_enabledChip)
+                {
+                    bg = UiStyle.BackgroundAlt;
+                    border = UiStyle.Border;
+                    fg = UiStyle.TextSecondary;
+                }
+                else if (_selected)
+                {
+                    bg = Color.FromArgb(40, UiStyle.Accent);
+                    border = UiStyle.Accent;
+                    fg = UiStyle.TextPrimary;
+                }
+                else
+                {
+                    bg = _hover ? UiStyle.HoverBackground : UiStyle.BackgroundAlt;
+                    border = _hover ? UiStyle.Accent : UiStyle.Border;
+                    fg = UiStyle.TextPrimary;
+                }
+
+                using (var fill = new SolidBrush(bg)) g.FillPath(fill, path);
+                using (var pen = new Pen(border, 1)) g.DrawPath(pen, path);
+                TextRenderer.DrawText(g, _label, AppFonts.Caption,
+                    new Rectangle(0, 0, Width, Height), fg,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+        }
+
+        /// <summary>Spec checkbox: 14px rounded box, accent fill + check when on.</summary>
         private sealed class CheckRow : Panel
         {
             private readonly string _label;
             private bool _checked;
             private readonly Font _font = AppFonts.Body;
 
+            public event EventHandler? CheckedChanged;
+
             public bool Checked
             {
                 get => _checked;
-                set { _checked = value; Invalidate(); }
+                set
+                {
+                    if (_checked == value) return;
+                    _checked = value;
+                    Invalidate();
+                    CheckedChanged?.Invoke(this, EventArgs.Empty);
+                }
             }
 
             public CheckRow(string label, bool @checked)

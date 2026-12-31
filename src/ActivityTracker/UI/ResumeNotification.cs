@@ -100,6 +100,8 @@ namespace ActivityTracker.UI
         private const int CloseGlyphSize = 28;
 
         private Timer? _phaseTimer;
+        private Timer? _awayTimer;
+        private Label? _awayLabel;
         private bool _isClosing = false;
         private bool _isHovering = false;
         private bool _isHoldPhaseActive = false;
@@ -112,7 +114,7 @@ namespace ActivityTracker.UI
         private IReadOnlyList<ActivityItem> _work = Array.Empty<ActivityItem>();
         private IReadOnlyList<ActivityItem> _notes = Array.Empty<ActivityItem>();
         private IReadOnlyList<ActivityItem> _copies = Array.Empty<ActivityItem>();
-        private string _awayText = string.Empty;
+        private DateTime _idleStartedAt = DateTime.MinValue;
         private Action? _onViewAll;
 
         // == Singleton pattern for ResumeNotification ==
@@ -120,7 +122,7 @@ namespace ActivityTracker.UI
 
         public static void ShowSingle(IReadOnlyList<ActivityItem> work,
             IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies,
-            string awayText, Action? onViewAll = null)
+            DateTime idleStartedAt, Action? onViewAll = null)
         {
             if (_currentInstance is { IsDisposed: false })
             {
@@ -138,20 +140,20 @@ namespace ActivityTracker.UI
                 return;
             }
 
-            _currentInstance = new ResumeNotification(work, notes, copies, awayText, onViewAll);
+            _currentInstance = new ResumeNotification(work, notes, copies, idleStartedAt, onViewAll);
             _currentInstance.ShowSlide();
         }
 
         public ResumeNotification(IReadOnlyList<ActivityItem> work,
             IReadOnlyList<ActivityItem> notes, IReadOnlyList<ActivityItem> copies,
-            string awayText, Action? onViewAll = null)
+            DateTime idleStartedAt, Action? onViewAll = null)
         {
             UiStyle.ThemeChanged += OnThemeChanged;
 
             _work = work;
             _notes = notes;
             _copies = copies;
-            _awayText = awayText;
+            _idleStartedAt = idleStartedAt;
             _onViewAll = onViewAll;
 
             this.FormBorderStyle = FormBorderStyle.None;
@@ -210,9 +212,43 @@ namespace ActivityTracker.UI
                 control.Dispose();
             }
             _expandedControls.Clear();
+            _awayLabel = null;
 
             BackColor = UiStyle.NotchBackground;
             BuildExpandedContent();
+            StartAwayTimer();
+        }
+
+        private string FormatAwayText()
+        {
+            if (_idleStartedAt == DateTime.MinValue) return string.Empty;
+            var elapsed = DateTime.Now - _idleStartedAt;
+            if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+            int minutes = (int)elapsed.TotalMinutes;
+            int seconds = elapsed.Seconds;
+            return $"away {minutes} min {seconds} sec";
+        }
+
+        private void StartAwayTimer()
+        {
+            _awayTimer?.Stop();
+            _awayTimer?.Dispose();
+            _awayTimer = null;
+
+            if (_awayLabel == null || _awayLabel.IsDisposed || _idleStartedAt == DateTime.MinValue) return;
+
+            _awayLabel.Text = FormatAwayText();
+            _awayTimer = new Timer { Interval = 1000 };
+            _awayTimer.Tick += (s, e) =>
+            {
+                if (IsDisposed || _awayLabel == null || _awayLabel.IsDisposed)
+                {
+                    _awayTimer?.Stop();
+                    return;
+                }
+                _awayLabel.Text = FormatAwayText();
+            };
+            _awayTimer.Start();
         }
 
 
@@ -350,18 +386,18 @@ namespace ActivityTracker.UI
 
             bool hasContent = _work.Count > 0 || _notes.Count > 0 || _copies.Count > 0;
 
-            var away = new Label
+            _awayLabel = new Label
             {
-                Text = _awayText,
+                Text = FormatAwayText(),
                 Font = AppFonts.Get(9.5f, FontStyle.Italic),
                 ForeColor = UiStyle.TextSecondary,
                 Location = new Point(118, 0),
-                Size = new Size(160, NotchBarHeight),
+                Size = new Size(220, NotchBarHeight),
                 TextAlign = ContentAlignment.MiddleLeft,
                 BackColor = UiStyle.NotchBar,
-                Visible = hasContent && !string.IsNullOrEmpty(_awayText)
+                Visible = hasContent && _idleStartedAt != DateTime.MinValue
             };
-            notchBar.Controls.Add(away);
+            notchBar.Controls.Add(_awayLabel);
 
             var closeGlyph = UiStyle.CreateCloseGlyph(() => Dismiss());
             closeGlyph.Size = new Size(CloseGlyphSize, CloseGlyphSize);
@@ -704,6 +740,7 @@ namespace ActivityTracker.UI
             if (previousForeground != IntPtr.Zero && previousForeground != this.Handle)
                 Win32Interop.SetForegroundWindow(previousForeground);
 
+            StartAwayTimer();
             StartSlideDown();
         }
         
@@ -735,6 +772,9 @@ namespace ActivityTracker.UI
 
         private void SlideOut()
         {
+            _awayTimer?.Stop();
+            _awayTimer?.Dispose();
+            _awayTimer = null;
             int offscreenTop = _workArea.Top - this.Height;
             AnimateSlide(this.Top, offscreenTop, SlideDurationMs, () => this.Close());
         }
@@ -752,6 +792,9 @@ namespace ActivityTracker.UI
             _phaseTimer?.Stop();
             _phaseTimer?.Dispose();
             _phaseTimer = null;
+            _awayTimer?.Stop();
+            _awayTimer?.Dispose();
+            _awayTimer = null;
 
             if (!IsHandleCreated)
             {
